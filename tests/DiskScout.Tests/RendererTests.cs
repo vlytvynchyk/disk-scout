@@ -185,6 +185,20 @@ public class RendererTests
     }
 
     [Fact]
+    public void RenderSpaceWasters_SingleLocation_IsSingular()
+    {
+        var wasters = new List<SpaceWaster>
+        {
+            new("Hibernation File", "C:\\hiberfil.sys", 27L * 1024 * 1024 * 1024, "hibernation")
+        };
+
+        var renderer = new Renderer(new RenderOptions(NoColor: true));
+        var output = CaptureConsole(() => renderer.RenderSpaceWasters(wasters));
+
+        Assert.Contains("across 1 location)", output);
+    }
+
+    [Fact]
     public void RenderSuggestions_ShowsCommands()
     {
         var suggestions = new List<CleanupSuggestion>

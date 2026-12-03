@@ -23,10 +23,18 @@ var topFilesOption = new Option<int>(
     () => 20,
     "Number of largest files to show");
 
+// Kept (hidden) so `--suggest false` keeps working; --no-suggest is the documented switch.
 var suggestOption = new Option<bool>(
     ["--suggest", "-s"],
     () => true,
-    "Show cleanup suggestions");
+    "Show cleanup suggestions")
+{
+    IsHidden = true
+};
+
+var noSuggestOption = new Option<bool>(
+    "--no-suggest",
+    "Hide space wasters and cleanup suggestions");
 
 var noInteractiveOption = new Option<bool>(
     "--no-interactive",
@@ -47,7 +55,7 @@ var excludeOption = new Option<string?>(
 var rootCommand = new RootCommand("Disk Usage Analyzer - Find what's eating your disk space")
 {
     pathOption, depthOption, minSizeOption, topFilesOption,
-    suggestOption, noInteractiveOption, noColorOption, outputOption, excludeOption
+    suggestOption, noSuggestOption, noInteractiveOption, noColorOption, outputOption, excludeOption
 };
 
 rootCommand.SetHandler(async (context) =>
@@ -56,7 +64,8 @@ rootCommand.SetHandler(async (context) =>
     var depth = context.ParseResult.GetValueForOption(depthOption);
     var minSizeStr = context.ParseResult.GetValueForOption(minSizeOption) ?? "1MB";
     var topFiles = context.ParseResult.GetValueForOption(topFilesOption);
-    var suggest = context.ParseResult.GetValueForOption(suggestOption);
+    var suggest = context.ParseResult.GetValueForOption(suggestOption) &&
+                  !context.ParseResult.GetValueForOption(noSuggestOption);
     var noInteractive = context.ParseResult.GetValueForOption(noInteractiveOption);
     var noColor = context.ParseResult.GetValueForOption(noColorOption);
     var outputFile = context.ParseResult.GetValueForOption(outputOption);
@@ -74,15 +83,23 @@ rootCommand.SetHandler(async (context) =>
     }
 
     var minSize = SizeParser.Parse(minSizeStr);
-    var ct = context.GetCancellationToken();
 
-    // Handle Ctrl+C
-    using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    // Ctrl+C: the first press during a scan stops it and shows what was scanned so far; any other
+    // press (at the drill-down prompt, or a second press) exits as usual. The app owns this token
+    // rather than using System.CommandLine's, which would swallow every Ctrl+C.
+    using var cts = new CancellationTokenSource();
+    var scanning = false;
     Console.CancelKeyPress += (_, e) =>
     {
-        e.Cancel = true;
-        cts.Cancel();
-        Console.WriteLine("\n  Scan cancelled. Showing partial results...\n");
+        if (Volatile.Read(ref scanning) && !cts.IsCancellationRequested)
+        {
+            e.Cancel = true;
+            cts.Cancel();
+        }
+        else
+        {
+            e.Cancel = false;
+        }
     };
 
     // Determine what to scan
@@ -136,19 +153,15 @@ rootCommand.SetHandler(async (context) =>
             }
         };
 
-        TreeNode root;
-        try
-        {
-            root = await scanner.ScanAsync(scanPath, cts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            Console.WriteLine("  Scan was cancelled.");
-            continue;
-        }
+        Volatile.Write(ref scanning, true);
+        var root = await scanner.ScanAsync(scanPath, cts.Token);
+        Volatile.Write(ref scanning, false);
+        var cancelled = cts.IsCancellationRequested;
 
         renderer.ClearProgress();
         Console.WriteLine($"  Scanned {scanner.DirectoriesScanned:N0} directories.");
+        if (cancelled)
+            Console.WriteLine("  Scan cancelled - showing partial results.");
 
         // Analysis
         var analyzer = new SpaceAnalyzer(topFiles);
@@ -178,8 +191,11 @@ rootCommand.SetHandler(async (context) =>
             Console.WriteLine($"  Results exported to {outputFile}");
         }
 
+        // A cancelled scan ends the run: no drill-down into partial data, no further drives.
+        if (cancelled) break;
+
         // Interactive drill-down
-        if (!noInteractive && !cts.Token.IsCancellationRequested)
+        if (!noInteractive)
         {
             var navigationStack = new Stack<TreeNode>();
             var current = root;

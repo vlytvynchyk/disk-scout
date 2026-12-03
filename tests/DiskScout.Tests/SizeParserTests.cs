@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace DiskScout.Tests;
 
 public class SizeParserTests
@@ -55,5 +57,24 @@ public class SizeParserTests
     public void Parse_CustomDefault()
     {
         Assert.Equal(999, SizeParser.Parse("invalid", 999));
+    }
+
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("de-DE")] // "." is the thousands separator: 1.5 used to parse as 15
+    [InlineData("uk-UA")] // "," is the decimal separator: 1.5 used to fall back to the default
+    public void Parse_SameResultInEveryCulture(string culture)
+    {
+        var original = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo(culture);
+        try
+        {
+            Assert.Equal(1572864, SizeParser.Parse("1.5MB"));
+            Assert.Equal(1572864, SizeParser.Parse("1,5MB"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 }

@@ -179,14 +179,16 @@ public class Renderer
         foreach (var group in grouped)
         {
             var total = group.Sum(w => w.Size);
-            Console.WriteLine($"    {Yellow(group.Key)}  ({Colorize(FormatSize(total), total)} total across {group.Count()} locations)");
+            var count = group.Count();
+            var locations = count == 1 ? "location" : "locations";
+            Console.WriteLine($"    {Yellow(group.Key)}  ({Colorize(FormatSize(total), total)} total across {count} {locations})");
 
             foreach (var w in group.OrderByDescending(w => w.Size).Take(5))
             {
                 Console.WriteLine($"      {FormatSize(w.Size),10}  {Gray(w.Path)}");
             }
-            if (group.Count() > 5)
-                Console.WriteLine($"      {Gray($"... and {group.Count() - 5} more")}");
+            if (count > 5)
+                Console.WriteLine($"      {Gray($"... and {count - 5} more")}");
             Console.WriteLine();
         }
     }

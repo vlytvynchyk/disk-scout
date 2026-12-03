@@ -4,10 +4,13 @@ public class WslRule : ISpaceWasterRule
 {
     public string Category => "WSL";
 
+    // Every WSL 2 distro keeps its disk in an ext4.vhdx, wherever it lives: Store installs
+    // (Packages\...\LocalState), `wsl --import`, custom install locations, and WSL-based tools
+    // such as Podman or Rancher Desktop.
+    public RuleTarget Target => RuleTarget.File;
+
     public bool Matches(TreeNode node) =>
-        node.Name.Equals("LocalState", StringComparison.OrdinalIgnoreCase) &&
-        node.FullPath.Contains("Packages", StringComparison.OrdinalIgnoreCase) &&
-        HasVhdxFile(node);
+        node.Name.Equals("ext4.vhdx", StringComparison.OrdinalIgnoreCase);
 
     public string GetDescription(TreeNode node) => "WSL virtual disk image";
 
@@ -22,13 +25,4 @@ public class WslRule : ISpaceWasterRule
         "           attach vdisk readonly\n" +
         "           compact vdisk\n" +
         "           detach vdisk");
-
-    private static bool HasVhdxFile(TreeNode node)
-    {
-        try
-        {
-            return Directory.EnumerateFiles(node.FullPath, "*.vhdx").Any();
-        }
-        catch { return false; }
-    }
 }

@@ -18,6 +18,8 @@ public class SpaceAnalyzer
 
     private readonly int _topFilesCount;
     private readonly IReadOnlyList<ISpaceWasterRule> _rules;
+    private readonly ISpaceWasterRule[] _directoryRules;
+    private readonly ISpaceWasterRule[] _fileRules;
 
     private readonly PriorityQueue<LargestFile, long> _largestFiles = new();
     private readonly List<SpaceWaster> _wasters = [];
@@ -27,6 +29,8 @@ public class SpaceAnalyzer
     {
         _topFilesCount = topFilesCount;
         _rules = rules ?? DefaultRules;
+        _directoryRules = _rules.Where(r => r.Target.HasFlag(RuleTarget.Directory)).ToArray();
+        _fileRules = _rules.Where(r => r.Target.HasFlag(RuleTarget.File)).ToArray();
     }
 
     public static IReadOnlyList<ISpaceWasterRule> DefaultRules { get; } =
@@ -43,6 +47,10 @@ public class SpaceAnalyzer
         new TempFilesRule(),
         new DockerRule(),
         new WslRule(),
+        new HibernationFileRule(),
+        new WindowsUpgradeRule(),
+        new CrashDumpRule(),
+        .. PackageCacheRule.All,
     ];
 
     public AnalysisResult Analyze(TreeNode root)
@@ -63,38 +71,54 @@ public class SpaceAnalyzer
         return new AnalysisResult(_wasters, largest, typeDist, suggestions);
     }
 
-    private void WalkTree(TreeNode node)
+    private void WalkTree(TreeNode node, bool claimed = false)
     {
         if (!node.IsDirectory)
         {
-            TrackLargeFile(node);
+            VisitFile(node, claimed);
             return;
         }
 
         if (node.IsSymlink || node.AccessDenied) return;
 
-        CheckRules(node);
+        // Outermost match wins: once a directory is reported as a waster, nothing inside it is
+        // checked again (__pycache__ inside a .venv, nested node_modules, a vhdx inside the Docker
+        // folder), so the same bytes never count twice. Large files are still tracked.
+        claimed = claimed || CheckRules(node, _directoryRules);
 
         foreach (var child in node.Children)
         {
             if (!child.IsDirectory)
-                TrackLargeFile(child);
+                VisitFile(child, claimed);
         }
 
         foreach (var child in node.Children)
         {
             if (child.IsDirectory)
-                WalkTree(child);
+                WalkTree(child, claimed);
         }
     }
 
-    private void CheckRules(TreeNode node)
+    private void VisitFile(TreeNode file, bool claimed)
     {
-        foreach (var rule in _rules)
+        TrackLargeFile(file);
+
+        if (!claimed)
+            CheckRules(file, _fileRules);
+    }
+
+    /// <summary>Reports the node under the first matching rule (one category per node).</summary>
+    private bool CheckRules(TreeNode node, ISpaceWasterRule[] rules)
+    {
+        foreach (var rule in rules)
         {
             if (rule.Matches(node))
+            {
                 AddWaster(rule, node);
+                return true;
+            }
         }
+        return false;
     }
 
     private void AddWaster(ISpaceWasterRule rule, TreeNode node)

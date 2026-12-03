@@ -151,6 +151,43 @@ public class IntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Scan_LargeFile_CountedOnce()
+    {
+        // Files of 100 MB and up become child nodes; their size must not also land in the folder's own size.
+        const long big = 110L * 1024 * 1024;
+        Directory.CreateDirectory(Path.Combine(_tempDir, "sub"));
+        using (var fs = File.Create(Path.Combine(_tempDir, "sub", "big.bin")))
+            fs.SetLength(big);
+        CreateFile("small.txt", 1024);
+
+        var scanner = new Scanner();
+        var root = await scanner.ScanAsync(_tempDir);
+
+        var sub = Assert.Single(root.Children, c => c.IsDirectory);
+        Assert.Equal(big, sub.TotalSize);
+        Assert.Equal(big, Assert.Single(sub.Children).TotalSize);
+        Assert.Equal(big + 1024, root.TotalSize);
+        Assert.Equal(2, root.FileCount);
+    }
+
+    [Fact]
+    public async Task Scan_CancelledMidScan_ReturnsPartialResults()
+    {
+        for (int i = 0; i < 20; i++)
+            CreateFile($"dir{i}/sub/file.txt", 100);
+
+        using var cts = new CancellationTokenSource();
+        var scanner = new Scanner();
+        // Progress fires for the root before it recurses into its subdirectories: cancel right there.
+        scanner.Progress += (_, _) => cts.Cancel();
+
+        var root = await scanner.ScanAsync(_tempDir, cts.Token);
+
+        Assert.True(cts.IsCancellationRequested);
+        Assert.True(root.TotalSize < 20 * 100); // partial: the scan stopped before reading every file
+    }
+
+    [Fact]
     public async Task Scan_Cancellation_ReturnsPartialResults()
     {
         // Create many directories to ensure scan takes some time

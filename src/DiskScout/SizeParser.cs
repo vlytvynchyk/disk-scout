@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace DiskScout;
 
 public static class SizeParser
@@ -22,13 +24,14 @@ public static class SizeParser
         {
             if (sizeStr.EndsWith(suffix))
             {
-                var numStr = sizeStr[..^suffix.Length].Trim();
-                if (double.TryParse(numStr, out double val))
+                // Same result in every locale: "1.5GB" and "1,5GB" both mean one and a half gigabytes.
+                var numStr = sizeStr[..^suffix.Length].Trim().Replace(',', '.');
+                if (double.TryParse(numStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
                     return (long)(val * mult);
             }
         }
 
-        if (long.TryParse(sizeStr, out long bytes))
+        if (long.TryParse(sizeStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out long bytes))
             return bytes;
 
         return defaultValue;

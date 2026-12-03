@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Let the dotnet tool run on newer runtimes too (e.g. a machine with only .NET 11 installed) -->
+    <RollForward>Major</RollForward>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12</LangVersion>
@@ -15,7 +17,7 @@
     <!-- Version set from git tag (YY.MM.patch) during CI; e.g., v26.3.0 -->
     <Version>0.0.0-dev</Version>
     <Authors>vlytvynchyk</Authors>
-    <Description>Fast disk usage analyzer for Windows. Scans directories, shows visual breakdown, identifies space wasters (node_modules, bin/obj, .git, caches), and suggests cleanup actions.</Description>
+    <Description>Fast disk usage analyzer for Windows. Scans directories, shows visual breakdown, identifies space wasters (node_modules, bin/obj, .git, npm/pip/NuGet/Gradle and other package caches, hiberfil.sys, Windows.old, WSL and Docker disks), and suggests cleanup actions.</Description>
     <PackageProjectUrl>https://github.com/vlytvynchyk/disk-scout</PackageProjectUrl>
     <RepositoryUrl>https://github.com/vlytvynchyk/disk-scout</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

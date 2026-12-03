@@ -45,7 +45,15 @@ public class Scanner
             IsDirectory = true
         };
 
-        ScanDirectoryRecursive(root, 0, ct);
+        try
+        {
+            ScanDirectoryRecursive(root, 0, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Parallel.ForEach throws once the token is cancelled. Keep what was scanned
+            // so far: the caller shows it as partial results.
+        }
 
         // Post-processing: compute totals and sort
         root.ComputeTotals();
@@ -124,7 +132,6 @@ public class Scanner
                         long size;
                         try { size = file.Length; } catch { continue; }
 
-                        Interlocked.Add(ref node.OwnSizeBacking, size);
                         Interlocked.Increment(ref node.OwnFileCountBacking);
 
                         var ext = file.Extension.ToLowerInvariant();
@@ -138,7 +145,9 @@ public class Scanner
                                 node.FilesByExtension[ext] = size;
                         }
 
-                        // Track large individual files as children for drill-down
+                        // Large files become child nodes (for drill-down, the largest-files list and
+                        // file rules). Their size reaches the directory total through that node, so
+                        // it must not also go into OwnSize, or it would be counted twice.
                         if (size >= LargeFileThreshold)
                         {
                             var fileNode = new TreeNode
@@ -150,6 +159,10 @@ public class Scanner
                                 TotalSize = size
                             };
                             lock (node.Children) { node.Children.Add(fileNode); }
+                        }
+                        else
+                        {
+                            Interlocked.Add(ref node.OwnSizeBacking, size);
                         }
                     }
                 }

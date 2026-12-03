@@ -6,6 +6,11 @@ public class TreeNode
     public string FullPath { get; set; } = "";
     public bool IsDirectory { get; set; }
     public long OwnSizeBacking;
+
+    /// <summary>
+    /// Bytes of this directory's own files that are not child nodes. Large files are kept as
+    /// child nodes and reach <see cref="TotalSize"/> through them instead.
+    /// </summary>
     public long OwnSize
     {
         get => Interlocked.Read(ref OwnSizeBacking);

@@ -14,7 +14,8 @@ Fast disk usage analyzer with visual breakdown, space waster detection, and clea
 - Parallel directory scanning for fast analysis
 - Color-coded visual bar charts in the terminal
 - Interactive drill-down navigation
-- Identifies common space wasters: `node_modules`, `bin/obj`, `.git`, browser caches, temp files, Docker, Python venvs, and more
+- Identifies common space wasters: `node_modules`, `bin/obj`, `.git`, package-manager caches (npm, pnpm, Yarn, pip, uv, NuGet, Gradle, Maven, Go, Cargo), browser caches, temp files, Docker and WSL disks, Python venvs, and more
+- Spots reclaimable Windows system files: `hiberfil.sys`, `Windows.old`, crash dumps
 - Suggests cleanup commands for each category
 - File type distribution analysis
 - Top N largest files listing
@@ -27,9 +28,11 @@ Fast disk usage analyzer with visual breakdown, space waster detection, and clea
 dotnet tool install -g DiskScout
 ```
 
+Requires the .NET 10 runtime or newer.
+
 ### As a standalone executable
 
-Download the latest release from [GitHub Releases](https://github.com/vlytvynchyk/disk-scout/releases).
+Download the latest release from [GitHub Releases](https://github.com/vlytvynchyk/disk-scout/releases). These need nothing else installed.
 
 ## Usage
 
@@ -120,31 +123,69 @@ $ diskscout --path D:\Projects
 
     1. Delete node_modules folders and reinstall when needed
        Potential savings: 12.38 GB
-       Command: npx npkill  (interactive node_modules cleaner)
+       Command: Run in PowerShell: npx npkill  (interactive node_modules cleaner)
 
     2. Remove unused virtual environments
        Potential savings: 8.74 GB
-       Command: Delete .venv/venv folders in unused projects
+       Command: Run in PowerShell: Remove-Item -Recurse <path>\.venv
 
     3. Clean .NET build artifacts
        Potential savings: 5.62 GB
-       Command: dotnet clean  (in each project directory)
+       Command: Run in PowerShell (inside project): dotnet clean
 
     4. Clean Rust build artifacts
        Potential savings: 3.91 GB
-       Command: cargo clean  (in each project directory)
+       Command: Run in PowerShell (inside project): cargo clean
 
     5. Clear browser caches from browser settings
        Potential savings: 2.15 GB
-       Command: Open browser Settings > Privacy > Clear browsing data
+       Command: Open your browser > Settings > Privacy > Clear browsing data
 
     6. Delete __pycache__ directories
        Potential savings: 412.7 MB
-       Command: Get-ChildItem -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse
+       Command: Run in PowerShell: Get-ChildItem -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse
 
-    7. Use shallow clones, run git gc, or use Git LFS for large files
+    7. Run git gc in each repo, use shallow clones, or Git LFS for large files
        Potential savings: 287.3 MB
-       Command: git gc --aggressive --prune=now
+       Command: Run in PowerShell (inside repo): git gc --aggressive --prune=now
+```
+
+### System drive
+
+Scanning a whole drive also turns up package-manager caches, Docker and WSL disks, and Windows' own files:
+
+```
+$ diskscout --path C:\
+
+  Cleanup suggestions:
+
+    1. Remove unused Docker data, then compact Docker's virtual disk (pruning alone does not shrink docker_data.vhdx)
+       Potential savings: 128.93 GB
+       Command: Run in PowerShell: docker system prune -a
+         Then quit Docker Desktop and, in PowerShell as Administrator:
+         wsl --shutdown
+         diskpart
+           select vdisk file="C:\Users\you\AppData\Local\Docker\wsl\disk\docker_data.vhdx"
+           attach vdisk readonly
+           compact vdisk
+           detach vdisk
+
+    2. Clear NuGet package cache
+       Potential savings: 45.50 GB
+       Command: Run in PowerShell: dotnet nuget locals all --clear
+
+    3. Turn off hibernation if you don't use it (this also turns off Fast Startup)
+       Potential savings: 25.60 GB
+       Command: Run in PowerShell as Administrator: powercfg /h off
+         To keep Fast Startup with a smaller file instead: powercfg /h /type reduced
+
+    4. Clear the pip cache
+       Potential savings: 13.34 GB
+       Command: Run in PowerShell: pip cache purge
+
+    5. Clear the npm cache
+       Potential savings: 11.96 GB
+       Command: Run in PowerShell: npm cache clean --force
 ```
 
 ## Options
@@ -155,7 +196,7 @@ $ diskscout --path D:\Projects
 | `--depth` | `-d` | 50 | Maximum scan depth |
 | `--min-size` | `-m` | 1MB | Minimum size to display (e.g., 500KB, 10MB, 1GB) |
 | `--top-files` | `-t` | 20 | Number of largest files to show |
-| `--suggest` | `-s` | true | Show cleanup suggestions |
+| `--no-suggest` | | false | Hide space wasters and cleanup suggestions |
 | `--exclude` | `-e` | | Comma-separated directory names to skip |
 | `--output` | `-o` | | Export results to file (.json or .csv) |
 | `--no-interactive` | | false | Disable interactive drill-down |
@@ -175,15 +216,25 @@ After scanning, use the interactive drill-down to explore directories:
 | node_modules | Node.js dependency folders |
 | .NET Build Output | `bin/` and `obj/` next to .csproj files |
 | Git Repositories | Large `.git` directories (>50MB) |
-| NuGet Cache | `~/.nuget/packages` |
+| NuGet Cache | `~/.nuget/packages` and the NuGet HTTP cache (`v3-cache`) |
+| npm Cache, pnpm Store, Yarn Cache | JavaScript package caches |
+| pip Cache, uv Cache | Python package caches |
+| Gradle Cache, Maven Repository | `~/.gradle/caches`, `~/.m2/repository` |
+| Go Cache, Cargo Cache | Go module and build caches, Cargo registry |
+| Cypress Cache, Playwright Browsers | Downloaded test-runner binaries and browsers |
 | Python Cache | `__pycache__` directories |
 | Python Virtual Envs | `.venv` and `venv` folders |
 | Rust Build Output | `target/` next to `Cargo.toml` |
 | Browser/App Cache | Chrome, Edge, Firefox caches |
 | Recycle Bin | `$Recycle.Bin` |
 | Temp Files | Windows temp directories |
-| Docker | Docker data directories |
-| WSL | WSL virtual disk images (ext4.vhdx) |
+| Docker | Docker data directories, including Docker Desktop's `docker_data.vhdx` (the suggestion explains how to compact it) |
+| WSL | WSL virtual disks (`ext4.vhdx`), wherever the distro is installed |
+| Hibernation File | `hiberfil.sys` (suggests `powercfg /h off`) |
+| Windows Upgrade Leftovers | `Windows.old`, `$Windows.~BT`, `$Windows.~WS` |
+| Crash Dumps | `MEMORY.DMP`, minidumps, crash dumps and error reports |
+
+Each folder is counted once: when one match contains another (a `__pycache__` inside a `.venv`, nested `node_modules`), only the outer one is reported.
 
 ## Build from source
 

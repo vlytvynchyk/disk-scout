@@ -129,52 +129,256 @@ public class SpaceAnalyzerTests
         Assert.All(result.Suggestions, s => Assert.True(s.PotentialSavings >= 50 * 1024 * 1024));
     }
 
-    [Fact]
-    public void Analyze_DetectsWsl()
+    [Theory]
+    [InlineData(@"C:\Users\u\AppData\Local\Packages\CanonicalGroupLimited.Ubuntu_79rhkp1fndgsc\LocalState")]
+    [InlineData(@"D:\WSL\Debian")] // wsl --import / custom install location
+    public void Analyze_DetectsWslDisk_WhereverItLives(string folder)
     {
-        // Create a real temp directory with a .vhdx file so HasVhdxFile finds it
-        var tempDir = Path.Combine(Path.GetTempPath(), "diskscout-wsl-test-" + Guid.NewGuid().ToString("N")[..8]);
-        var packagesDir = Path.Combine(tempDir, "Packages", "Ubuntu", "LocalState");
-        Directory.CreateDirectory(packagesDir);
-        File.WriteAllBytes(Path.Combine(packagesDir, "ext4.vhdx"), new byte[1024]);
+        var root = DirNode(folder, FileNode(folder + @"\ext4.vhdx", 120 * GB));
 
-        try
-        {
-            var localState = new TreeNode
-            {
-                Name = "LocalState",
-                FullPath = packagesDir,
-                IsDirectory = true,
-                OwnSize = 120_000_000_000 // 120 GB
-            };
-            var root = new TreeNode
-            {
-                Name = "Packages",
-                FullPath = Path.Combine(tempDir, "Packages"),
-                IsDirectory = true,
-                Children =
-                [
-                    new TreeNode
-                    {
-                        Name = "Ubuntu",
-                        FullPath = Path.Combine(tempDir, "Packages", "Ubuntu"),
-                        IsDirectory = true,
-                        Children = [localState]
-                    }
-                ]
-            };
-            root.ComputeTotals();
+        var result = AnalyzeTree(root);
 
-            var analyzer = new SpaceAnalyzer();
-            var result = analyzer.Analyze(root);
+        var waster = Assert.Single(result.SpaceWasters);
+        Assert.Equal("WSL", waster.Category);
+        Assert.Equal(120 * GB, waster.Size);
+        Assert.Contains(result.Suggestions, s => s.Category == "WSL" && s.Command.Contains("compact vdisk"));
+    }
 
-            Assert.Contains(result.SpaceWasters, w => w.Category == "WSL");
-            Assert.Contains(result.Suggestions, s => s.Category == "WSL" && s.Command.Contains("compact vdisk"));
-        }
-        finally
-        {
-            try { Directory.Delete(tempDir, true); } catch { }
-        }
+    [Fact]
+    public void Analyze_DockerFolder_ClaimsItsVirtualDisks()
+    {
+        const string docker = @"C:\Users\u\AppData\Local\Docker";
+        var root = DirNode(docker,
+            DirNode(docker + @"\wsl",
+                DirNode(docker + @"\wsl\disk", FileNode(docker + @"\wsl\disk\docker_data.vhdx", 128 * GB)),
+                DirNode(docker + @"\wsl\data", FileNode(docker + @"\wsl\data\ext4.vhdx", 10 * GB))));
+
+        var result = AnalyzeTree(root);
+
+        // The old-layout ext4.vhdx inside the Docker folder is Docker's, not a WSL distro's.
+        var waster = Assert.Single(result.SpaceWasters);
+        Assert.Equal("Docker", waster.Category);
+        Assert.Equal(138 * GB, waster.Size);
+
+        var suggestion = Assert.Single(result.Suggestions);
+        if (OperatingSystem.IsWindows())
+            Assert.Contains("compact vdisk", suggestion.Command);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\u\AppData\Roaming\Python\Python314\site-packages\docker")]
+    [InlineData(@"C:\Users\u\AppData\Local\Programs\Microsoft VS Code\resources\app\extensions\docker")]
+    public void Analyze_FoldersMerelyNamedDocker_AreNotDockerData(string path)
+    {
+        var result = AnalyzeTree(SizedDir(path, 100_000_000));
+
+        Assert.DoesNotContain(result.SpaceWasters, w => w.Category == "Docker");
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\u\AppData\Roaming\Docker")]
+    [InlineData(@"C:\ProgramData\Docker")]
+    public void Analyze_DetectsDockerDataFolders(string path)
+    {
+        var result = AnalyzeTree(SizedDir(path, 100_000_000));
+
+        Assert.Equal("Docker", Assert.Single(result.SpaceWasters).Category);
+    }
+
+    [Fact]
+    public void Analyze_DetectsHibernationFile()
+    {
+        var root = DirNode(@"C:\",
+            FileNode(@"C:\hiberfil.sys", 27 * GB),
+            FileNode(@"C:\pagefile.sys", 4 * GB)); // the page file is not waste
+
+        var result = AnalyzeTree(root);
+
+        var waster = Assert.Single(result.SpaceWasters);
+        Assert.Equal("Hibernation File", waster.Category);
+        Assert.Equal(27 * GB, waster.Size);
+        Assert.Contains("powercfg /h off", Assert.Single(result.Suggestions).Command);
+    }
+
+    [Fact]
+    public void Analyze_DirectoryRules_IgnoreFiles()
+    {
+        var root = DirNode("/data",
+            FileNode("/data/node_modules", 200_000_000),
+            FileNode("/data/venv", 200_000_000));
+
+        var result = AnalyzeTree(root);
+
+        Assert.Empty(result.SpaceWasters);
+    }
+
+    [Fact]
+    public void Analyze_FileRules_IgnoreDirectories()
+    {
+        var root = DirNode("/data",
+            SizedDir("/data/hiberfil.sys", 200_000_000),
+            SizedDir("/data/ext4.vhdx", 200_000_000));
+
+        var result = AnalyzeTree(root);
+
+        Assert.Empty(result.SpaceWasters);
+    }
+
+    [Fact]
+    public void Analyze_NestedNodeModules_CountedOnce()
+    {
+        var root = DirNode("/project",
+            SizedDir("/project/node_modules", 300_000_000,
+                DirNode("/project/node_modules/pkg",
+                    SizedDir("/project/node_modules/pkg/node_modules", 200_000_000))));
+
+        var result = AnalyzeTree(root);
+
+        var waster = Assert.Single(result.SpaceWasters);
+        Assert.Equal("/project/node_modules", waster.Path);
+        Assert.Equal(500_000_000, waster.Size);
+        Assert.Equal(500_000_000, Assert.Single(result.Suggestions).PotentialSavings);
+    }
+
+    [Fact]
+    public void Analyze_PycacheInsideVenv_CountsTowardTheVenvOnly()
+    {
+        var root = DirNode("/project",
+            SizedDir("/project/.venv", 150_000_000,
+                DirNode("/project/.venv/lib",
+                    SizedDir("/project/.venv/lib/__pycache__", 60_000_000))),
+            SizedDir("/project/__pycache__", 70_000_000));
+
+        var result = AnalyzeTree(root);
+
+        Assert.Equal("/project/.venv", Assert.Single(result.SpaceWasters, w => w.Category == "Python Virtual Envs").Path);
+        Assert.Equal("/project/__pycache__", Assert.Single(result.SpaceWasters, w => w.Category == "Python Cache").Path);
+    }
+
+    [Fact]
+    public void Analyze_NodeMatchingSeveralRules_ReportedOnceUnderTheFirst()
+    {
+        var root = DirNode("/r", SizedDir("/r/x", 100_000_000));
+        root.ComputeTotals();
+
+        var analyzer = new SpaceAnalyzer(rules: [new NameRule("First", "x"), new NameRule("Second", "x")]);
+        var result = analyzer.Analyze(root);
+
+        Assert.Equal("First", Assert.Single(result.SpaceWasters).Category);
+    }
+
+    [Fact]
+    public void Analyze_DetectsWindowsUpgradeLeftovers()
+    {
+        var root = DirNode(@"C:\",
+            SizedDir(@"C:\Windows.old", 20 * GB),
+            SizedDir(@"C:\$Windows.~BT", 3 * GB),
+            SizedDir(@"C:\Windows", 30 * GB));
+
+        var result = AnalyzeTree(root);
+
+        Assert.Equal(2, result.SpaceWasters.Count);
+        Assert.All(result.SpaceWasters, w => Assert.Equal("Windows Upgrade Leftovers", w.Category));
+        Assert.Equal(23 * GB, Assert.Single(result.Suggestions).PotentialSavings);
+    }
+
+    [Fact]
+    public void Analyze_DetectsCrashDumps()
+    {
+        var root = DirNode(@"C:\",
+            DirNode(@"C:\Windows",
+                FileNode(@"C:\Windows\MEMORY.DMP", 2 * GB),
+                SizedDir(@"C:\Windows\Minidump", 300_000_000)),
+            DirNode(@"C:\Users\u\AppData\Local",
+                SizedDir(@"C:\Users\u\AppData\Local\CrashDumps", 500_000_000)),
+            DirNode(@"C:\src\crashpad",
+                SizedDir(@"C:\src\crashpad\minidump", 100_000_000))); // source code, not dumps
+
+        var result = AnalyzeTree(root);
+
+        Assert.Equal(3, result.SpaceWasters.Count);
+        Assert.All(result.SpaceWasters, w => Assert.Equal("Crash Dumps", w.Category));
+        Assert.DoesNotContain(result.SpaceWasters, w => w.Path.Contains("crashpad"));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\u\AppData\Local\npm-cache", "npm Cache")]
+    [InlineData("/home/u/.npm", "npm Cache")]
+    [InlineData(@"C:\Users\u\AppData\Local\pnpm\store", "pnpm Store")]
+    [InlineData("/home/u/.local/share/pnpm/store", "pnpm Store")]
+    [InlineData(@"C:\Users\u\AppData\Local\Yarn\Cache", "Yarn Cache")]
+    [InlineData("/home/u/.cache/yarn", "Yarn Cache")]
+    [InlineData(@"C:\Users\u\AppData\Local\pip\Cache", "pip Cache")]
+    [InlineData("/home/u/.cache/pip", "pip Cache")]
+    [InlineData("/Users/u/Library/Caches/pip", "pip Cache")]
+    [InlineData(@"C:\Users\u\AppData\Local\uv\cache", "uv Cache")]
+    [InlineData("/home/u/.cache/uv", "uv Cache")]
+    [InlineData(@"C:\Users\u\.gradle\caches", "Gradle Cache")]
+    [InlineData(@"C:\Users\u\.m2\repository", "Maven Repository")]
+    [InlineData("/home/u/go/pkg/mod", "Go Cache")]
+    [InlineData("/home/u/.cache/go-build", "Go Cache")]
+    [InlineData("/home/u/.cargo/registry", "Cargo Cache")]
+    [InlineData(@"C:\Users\u\AppData\Local\Cypress\Cache", "Cypress Cache")]
+    [InlineData(@"C:\Users\u\AppData\Local\ms-playwright", "Playwright Browsers")]
+    [InlineData(@"C:\Users\u\AppData\Local\NuGet\v3-cache", "NuGet Cache")]
+    [InlineData("/home/u/.local/share/NuGet/http-cache", "NuGet Cache")]
+    [InlineData(@"C:\Users\u\.nuget\packages", "NuGet Cache")]
+    public void Analyze_DetectsPackageCaches(string path, string category)
+    {
+        var result = AnalyzeTree(SizedDir(path, 500_000_000));
+
+        Assert.Equal(category, Assert.Single(result.SpaceWasters).Category);
+        Assert.Equal(category, Assert.Single(result.Suggestions).Category);
+    }
+
+    [Theory]
+    [InlineData("/home/u/projects/notpip/Cache")]
+    [InlineData("/home/u/projects/my.npm")]
+    [InlineData("/home/u/projects/go-builder")]
+    [InlineData("/home/u/.m2/repository-backup")]
+    public void Analyze_PackageCaches_MatchWholePathSegmentsOnly(string path)
+    {
+        var result = AnalyzeTree(SizedDir(path, 500_000_000));
+
+        Assert.Empty(result.SpaceWasters);
+    }
+
+    private const long GB = 1024L * 1024 * 1024;
+
+    private static string NameOf(string fullPath) => fullPath.TrimEnd('/', '\\').Split('/', '\\')[^1];
+
+    private static TreeNode DirNode(string fullPath, params TreeNode[] children) =>
+        SizedDir(fullPath, 0, children);
+
+    private static TreeNode SizedDir(string fullPath, long ownSize, params TreeNode[] children) => new()
+    {
+        Name = NameOf(fullPath),
+        FullPath = fullPath,
+        IsDirectory = true,
+        OwnSize = ownSize,
+        Children = [.. children]
+    };
+
+    private static TreeNode FileNode(string fullPath, long size) => new()
+    {
+        Name = NameOf(fullPath),
+        FullPath = fullPath,
+        OwnSize = size,
+        TotalSize = size
+    };
+
+    private static AnalysisResult AnalyzeTree(TreeNode root)
+    {
+        root.ComputeTotals();
+        return new SpaceAnalyzer().Analyze(root);
+    }
+
+    private sealed class NameRule(string category, string name) : ISpaceWasterRule
+    {
+        public string Category => category;
+        public bool Matches(TreeNode node) => node.Name == name;
+        public string GetDescription(TreeNode node) => category;
+        public CleanupSuggestion CreateSuggestion(long totalSize) => new(category, category, totalSize, "");
     }
 
     [Fact]
