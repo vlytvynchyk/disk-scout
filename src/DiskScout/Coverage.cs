@@ -30,14 +30,24 @@ public sealed record DriveSnapshot(string Name, string Format, long TotalBytes, 
 /// <param name="UsedBytes">Space in use on the drive; only set when the scan covered the whole drive.</param>
 /// <param name="UnaccountedBytes">Used space the scan didn't count; only set with <paramref name="UsedBytes"/>.</param>
 /// <param name="UnreadableFolders">Folders that couldn't be listed, shallowest first.</param>
+/// <param name="CloudOnlyBytes">Reported size of cloud-only placeholders, left out of the scanned total.</param>
+/// <param name="DriveFormat">The drive's file system (NTFS, ReFS, ext4, ...), if known.</param>
 public sealed record CoverageReport(
     long ScannedBytes,
     long? UsedBytes,
     long? UnaccountedBytes,
     IReadOnlyList<string> UnreadableFolders,
-    bool Elevated)
+    bool Elevated,
+    long CloudOnlyBytes = 0,
+    string? DriveFormat = null)
 {
     public bool IsComplete => UnreadableFolders.Count == 0;
+
+    /// <summary>
+    /// ReFS (a Windows Dev Drive) can block-clone files: copies share disk space, so file sizes add
+    /// up to more than the space they take.
+    /// </summary>
+    public bool SharesBlocks => string.Equals(DriveFormat, "ReFS", StringComparison.OrdinalIgnoreCase);
 }
 
 public static class Coverage
@@ -49,11 +59,13 @@ public static class Coverage
         IReadOnlyList<string> unreadableFolders,
         DriveSnapshot? drive,
         bool isDriveRoot,
-        bool elevated)
+        bool elevated,
+        long cloudOnlyBytes = 0)
     {
         long? used = isDriveRoot && drive != null ? drive.UsedBytes : null;
         long? unaccounted = used - scannedBytes;
-        return new CoverageReport(scannedBytes, used, unaccounted, unreadableFolders, elevated);
+        return new CoverageReport(scannedBytes, used, unaccounted, unreadableFolders, elevated,
+            cloudOnlyBytes, drive?.Format);
     }
 
     /// <summary>True when <paramref name="scanPath"/> is the root of its drive (C:\, /).</summary>

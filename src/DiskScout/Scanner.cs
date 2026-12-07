@@ -240,12 +240,30 @@ public class Scanner
         VirtualFsPaths.Contains(dir.FullName) ||
         (_options.ExcludeNames != null && _options.ExcludeNames.Contains(dir.Name));
 
+    /// <summary>FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS; not in <see cref="FileAttributes"/>.</summary>
+    private const FileAttributes RecallOnDataAccess = (FileAttributes)0x00400000;
+
+    /// <summary>
+    /// A placeholder whose data lives in the cloud (OneDrive "online-only" and other Cloud Files
+    /// providers): it reports its full size but takes almost nothing on this disk.
+    /// </summary>
+    public static bool IsCloudOnly(FileAttributes attributes) =>
+        (attributes & (RecallOnDataAccess | FileAttributes.Offline)) != 0;
+
     private static void AddFile(TreeNode node, FileInfo file, bool keepLargeFileNode)
     {
         long size;
-        try { size = file.Length; } catch { return; }
+        FileAttributes attributes;
+        try { size = file.Length; attributes = file.Attributes; } catch { return; }
 
         Interlocked.Increment(ref node.OwnFileCountBacking);
+
+        if (IsCloudOnly(attributes))
+        {
+            // Counted as a file, but its size goes to its own total, not to the disk usage.
+            Interlocked.Add(ref node.OwnCloudOnlySizeBacking, size);
+            return;
+        }
 
         var ext = file.Extension.ToLowerInvariant();
         if (string.IsNullOrEmpty(ext)) ext = "(no extension)";

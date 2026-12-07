@@ -85,6 +85,14 @@ public class Renderer
                     "files that share disk space (hard links, block-cloned copies) are counted once for each path.");
         }
 
+        if (coverage.SharesBlocks)
+            _io.Out.WriteLine("  Sizes are logical: on ReFS (Dev Drive), block-cloned copies share disk space, " +
+                "so they take less space than these totals show.");
+
+        if (coverage.CloudOnlyBytes > 0)
+            _io.Out.WriteLine($"  Not counted: {FormatSize(coverage.CloudOnlyBytes)} of cloud-only files " +
+                "(online-only placeholders, such as OneDrive's, take almost no space on this disk).");
+
         var unreadable = coverage.UnreadableFolders;
         if (unreadable.Count == 0) return;
 

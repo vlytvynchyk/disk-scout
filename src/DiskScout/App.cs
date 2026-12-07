@@ -109,7 +109,8 @@ public static class App
                 DriveSnapshot.TryCapture(scanPath),
                 // With --exclude the gap would mostly be the excluded folders: don't claim it.
                 isDriveRoot: Coverage.IsDriveRoot(scanPath) && excludeNames == null,
-                elevated: Environment.IsPrivilegedProcess);
+                elevated: Environment.IsPrivilegedProcess,
+                cloudOnlyBytes: root.CloudOnlySize);
 
             renderer.RenderHeader(scanPath, root, coverage);
             renderer.RenderTree(root);

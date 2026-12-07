@@ -140,6 +140,61 @@ public class CoverageTests
         }
     }
 
+    [Theory]
+    [InlineData(FileAttributes.Archive, false)]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint | FileAttributes.SparseFile, false)] // hydrated
+    [InlineData(FileAttributes.Archive | FileAttributes.Offline, true)]
+    [InlineData(FileAttributes.Archive | FileAttributes.ReparsePoint | (FileAttributes)0x00400000, true)] // recall on data access
+    public void IsCloudOnly_RecognisesPlaceholders(FileAttributes attributes, bool expected)
+    {
+        Assert.Equal(expected, Scanner.IsCloudOnly(attributes));
+    }
+
+    [Fact]
+    public async Task Scan_CloudOnlyFile_IsCountedApart()
+    {
+        if (!OperatingSystem.IsWindows()) return; // FILE_ATTRIBUTE_OFFLINE can only be set on Windows
+
+        var dir = Path.Combine(Path.GetTempPath(), "diskscout-cloud-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(Path.Combine(dir, "sub"));
+        var placeholder = Path.Combine(dir, "sub", "online-only.bin");
+        File.WriteAllBytes(placeholder, new byte[5000]);
+        File.WriteAllBytes(Path.Combine(dir, "local.bin"), new byte[100]);
+        File.SetAttributes(placeholder, FileAttributes.Archive | FileAttributes.Offline);
+        try
+        {
+            var root = await new Scanner().ScanAsync(dir);
+
+            Assert.Equal(100, root.TotalSize);
+            Assert.Equal(5000, root.CloudOnlySize);
+            Assert.Equal(2, root.FileCount);
+            Assert.Equal(100, root.FilesByExtension[".bin"]); // the placeholder isn't in the file types either
+        }
+        finally
+        {
+            File.SetAttributes(placeholder, FileAttributes.Normal);
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void Render_CloudOnlyAndReFS_Notes()
+    {
+        var output = Render(new CoverageReport(10, null, null, [], Elevated: false,
+            CloudOnlyBytes: 3L << 30, DriveFormat: "ReFS"));
+
+        Assert.Contains("Not counted: 3.00 GB of cloud-only files", output);
+        Assert.Contains("block-cloned copies share disk space", output);
+    }
+
+    [Fact]
+    public void Render_NTFS_HasNoBlockCloningNote()
+    {
+        var output = Render(new CoverageReport(10, null, null, [], Elevated: false, DriveFormat: "NTFS"));
+
+        Assert.Equal("", output);
+    }
+
     private static string Render(CoverageReport coverage)
     {
         var output = new StringWriter();

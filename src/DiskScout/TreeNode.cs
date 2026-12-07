@@ -37,6 +37,22 @@ public class TreeNode
 
     /// <summary>Subfolders of a <see cref="Truncated"/> folder: counted, but not kept as nodes.</summary>
     public int SummarizedDirectoryCount { get; set; }
+
+    public long OwnCloudOnlySizeBacking;
+
+    /// <summary>
+    /// Reported size of this folder's own cloud-only placeholders (OneDrive "online-only" files).
+    /// They take almost no space on the disk, so they are left out of <see cref="OwnSize"/>.
+    /// </summary>
+    public long OwnCloudOnlySize
+    {
+        get => Interlocked.Read(ref OwnCloudOnlySizeBacking);
+        set => Interlocked.Exchange(ref OwnCloudOnlySizeBacking, value);
+    }
+
+    /// <summary><see cref="OwnCloudOnlySize"/> of this folder and everything below it.</summary>
+    public long CloudOnlySize { get; set; }
+
     public Dictionary<string, long> FilesByExtension { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public void ComputeTotals()
@@ -50,6 +66,7 @@ public class TreeNode
         TotalSize = OwnSize;
         FileCount = OwnFileCount;
         DirectoryCount = SummarizedDirectoryCount;
+        CloudOnlySize = OwnCloudOnlySize;
 
         foreach (var child in Children)
         {
@@ -60,6 +77,7 @@ public class TreeNode
             {
                 DirectoryCount += 1 + child.DirectoryCount;
                 FileCount += child.FileCount;
+                CloudOnlySize += child.CloudOnlySize;
             }
 
             // Merge extension stats upward
