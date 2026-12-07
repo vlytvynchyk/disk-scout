@@ -227,6 +227,19 @@ public class RendererTests
     }
 
     [Fact]
+    public void RenderTree_TruncatedFolder_ExplainsWhyNothingIsListed()
+    {
+        var node = new TreeNode { Name = "deep", FullPath = @"C:\deep", IsDirectory = true, OwnSize = 5_000_000, Truncated = true };
+        node.ComputeTotals();
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
+
+        var output = CaptureConsole(() => renderer.RenderTree(node));
+
+        Assert.Contains("--depth", output);
+        Assert.DoesNotContain("No items above minimum size threshold", output);
+    }
+
+    [Fact]
     public void RenderProgress_RedirectedStderr_WritesNothing()
     {
         var err = new StringWriter();

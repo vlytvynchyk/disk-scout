@@ -10,7 +10,7 @@ var pathOption = new Option<string?>(
 var depthOption = new Option<int>(
     ["--depth", "-d"],
     () => 50,
-    "Maximum scan depth");
+    "Folder levels kept in the tree; deeper folders are still counted in the totals");
 
 var minSizeOption = new Option<string>(
     ["--min-size", "-m"],

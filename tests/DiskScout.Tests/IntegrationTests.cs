@@ -60,17 +60,51 @@ public class IntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task Scan_MaxDepth_LimitsRecursion()
+    public async Task Scan_MaxDepth_LimitsTreeButNotTotals()
     {
         CreateFile("a/b/c/deep.txt", 100);
+        CreateFile("a/b/c/d/deeper.txt", 50);
+        CreateFile("a/top.txt", 10);
 
         var scanner = new Scanner(new ScanOptions(MaxDepth: 2));
         var root = await scanner.ScanAsync(_tempDir);
 
-        // With MaxDepth=2, we scan root (depth 0) and 'a' (depth 1)
-        // 'b' is at depth 2 which is not < MaxDepth, so it's not scanned
-        // The file deep.txt should not be found
-        Assert.Equal(0, root.TotalSize);
+        // Nodes exist for root (depth 0), a (1) and b (2). Everything below b is added up into b.
+        Assert.Equal(160, root.TotalSize);
+        Assert.Equal(3, root.FileCount);
+        Assert.Equal(4, root.DirectoryCount); // a, b, c, d
+
+        var a = Assert.Single(root.Children);
+        Assert.False(a.Truncated);
+        var b = Assert.Single(a.Children, c => c.IsDirectory);
+        Assert.True(b.Truncated);
+        Assert.Empty(b.Children);
+        Assert.Equal(150, b.TotalSize);
+        Assert.Equal(150, b.FilesByExtension[".txt"]);
+    }
+
+    [Fact]
+    public async Task Scan_DepthZero_StillCountsEverything()
+    {
+        CreateFile("a/b/file.txt", 100);
+        CreateFile("x/file.txt", 20);
+
+        var root = await new Scanner(new ScanOptions(MaxDepth: 0)).ScanAsync(_tempDir);
+
+        Assert.Equal(120, root.TotalSize);
+        Assert.All(root.Children, c => Assert.True(c.Truncated));
+    }
+
+    [Fact]
+    public async Task Scan_MaxDepth_SummarizedSubtreeSkipsExcludedNames()
+    {
+        CreateFile("a/b/keep.txt", 100);
+        CreateFile("a/b/node_modules/pkg/skip.txt", 1000);
+
+        var exclude = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "node_modules" };
+        var root = await new Scanner(new ScanOptions(MaxDepth: 1, ExcludeNames: exclude)).ScanAsync(_tempDir);
+
+        Assert.Equal(100, root.TotalSize);
     }
 
     [Fact]

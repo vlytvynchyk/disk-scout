@@ -77,7 +77,9 @@ public class Renderer
 
         if (children.Count == 0)
         {
-            _io.Out.WriteLine("  No items above minimum size threshold.");
+            _io.Out.WriteLine(node.Truncated
+                ? "  This folder is at --depth: its contents are counted in the total but not listed. Scan it directly, or raise --depth, to see them."
+                : "  No items above minimum size threshold.");
             return;
         }
 

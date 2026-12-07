@@ -40,14 +40,26 @@ public class ScannerTests
     [Fact]
     public async Task ScanAsync_ReportsProgress()
     {
-        int progressCount = 0;
-        var scanner = new Scanner(new ScanOptions(MaxDepth: 3));
-        scanner.Progress += (_, _) => Interlocked.Increment(ref progressCount);
+        // A folder of its own: --depth no longer limits how much is read, so scanning all of %TEMP%
+        // would read everything in it.
+        var dir = Path.Combine(Path.GetTempPath(), "diskscout-progress-" + Guid.NewGuid().ToString("N")[..8]);
+        for (int i = 0; i < 5; i++)
+            Directory.CreateDirectory(Path.Combine(dir, $"d{i}", "sub", "deeper"));
+        try
+        {
+            int progressCount = 0;
+            var scanner = new Scanner(new ScanOptions(MaxDepth: 2));
+            scanner.Progress += (_, _) => Interlocked.Increment(ref progressCount);
 
-        await scanner.ScanAsync(Path.GetTempPath());
+            await scanner.ScanAsync(dir);
 
-        // Just ensure no exception is thrown during progress reporting
-        Assert.True(scanner.DirectoriesScanned > 0);
+            Assert.True(progressCount > 0);
+            Assert.Equal(16, scanner.DirectoriesScanned); // the root plus 15 folders, summarized ones included
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
     }
 
     [Fact]

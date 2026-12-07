@@ -1,5 +1,10 @@
 namespace DiskScout;
 
+/// <param name="MaxDepth">
+/// How many levels of folders become tree nodes. Folders deeper than this are still read: their
+/// files are added up into the deepest node above them (marked <see cref="TreeNode.Truncated"/>),
+/// so totals are always complete, as with <c>du -d</c>.
+/// </param>
 public record ScanOptions(
     int MaxDepth = int.MaxValue,
     long MinimumSize = 0,
@@ -82,18 +87,13 @@ public class Scanner
             return;
         }
 
-        // Collect subdirectory TreeNodes paired with their DirectoryInfo for recursion
-        List<(TreeNode Node, DirectoryInfo Dir)> subdirs = [];
+        // Subdirectories to read next: below MaxDepth each becomes a full subtree, at MaxDepth its
+        // contents are only added up into its own node.
+        List<(TreeNode Node, DirectoryInfo Dir, bool Summarize)> subdirs = [];
 
         try
         {
-            foreach (var entry in dirInfo.EnumerateFileSystemInfos("*", new EnumerationOptions
-            {
-                IgnoreInaccessible = true,
-                RecurseSubdirectories = false,
-                AttributesToSkip = 0,
-                ReturnSpecialDirectories = false
-            }))
+            foreach (var entry in dirInfo.EnumerateFileSystemInfos("*", ListOneFolder))
             {
                 if (ct.IsCancellationRequested) return;
 
@@ -104,13 +104,8 @@ public class Scanner
                         // Check for reparse points (junctions, symlinks)
                         bool isSymlink = (subDir.Attributes & FileAttributes.ReparsePoint) != 0;
 
-                        // Skip Linux virtual filesystems that report fake sizes
-                        bool isVirtualFs = VirtualFsPaths.Contains(subDir.FullName);
-
-                        // Check exclusion list
-                        bool excluded = isVirtualFs ||
-                            (_options.ExcludeNames != null &&
-                            _options.ExcludeNames.Contains(subDir.Name));
+                        // Linux virtual filesystems (fake sizes) and --exclude names are listed, not read
+                        bool excluded = IsSkipped(subDir);
 
                         var child = new TreeNode
                         {
@@ -122,48 +117,14 @@ public class Scanner
 
                         lock (node.Children) { node.Children.Add(child); }
 
-                        if (!isSymlink && !excluded && depth + 1 < _options.MaxDepth)
+                        if (!isSymlink && !excluded)
                         {
-                            subdirs.Add((child, subDir));
+                            subdirs.Add((child, subDir, Summarize: depth + 1 >= _options.MaxDepth));
                         }
                     }
                     else if (entry is FileInfo file)
                     {
-                        long size;
-                        try { size = file.Length; } catch { continue; }
-
-                        Interlocked.Increment(ref node.OwnFileCountBacking);
-
-                        var ext = file.Extension.ToLowerInvariant();
-                        if (string.IsNullOrEmpty(ext)) ext = "(no extension)";
-
-                        lock (node.FilesByExtension)
-                        {
-                            if (node.FilesByExtension.TryGetValue(ext, out var existing))
-                                node.FilesByExtension[ext] = existing + size;
-                            else
-                                node.FilesByExtension[ext] = size;
-                        }
-
-                        // Large files become child nodes (for drill-down, the largest-files list and
-                        // file rules). Their size reaches the directory total through that node, so
-                        // it must not also go into OwnSize, or it would be counted twice.
-                        if (size >= LargeFileThreshold)
-                        {
-                            var fileNode = new TreeNode
-                            {
-                                Name = file.Name,
-                                FullPath = file.FullName,
-                                IsDirectory = false,
-                                OwnSize = size,
-                                TotalSize = size
-                            };
-                            lock (node.Children) { node.Children.Add(fileNode); }
-                        }
-                        else
-                        {
-                            Interlocked.Add(ref node.OwnSizeBacking, size);
-                        }
+                        AddFile(node, file, keepLargeFileNode: true);
                     }
                 }
                 catch (UnauthorizedAccessException) { }
@@ -181,21 +142,129 @@ public class Scanner
             return;
         }
 
-        var count = Interlocked.Increment(ref _directoriesScanned);
-        var now = Environment.TickCount64;
-        var last = Interlocked.Read(ref _lastProgressTicks);
-        if (now - last > 100 && Interlocked.CompareExchange(ref _lastProgressTicks, now, last) == last)
-        {
-            Progress?.Invoke(count, node.FullPath);
-        }
+        CountDirectory(node.FullPath);
 
         // Recurse into subdirectories in parallel
         if (subdirs.Count > 0)
         {
             Parallel.ForEach(subdirs, _parallelOptions, item =>
             {
-                ScanDirectoryRecursive(item.Node, depth + 1, ct);
+                if (item.Summarize)
+                    SummarizeDirectory(item.Node, item.Dir, ct);
+                else
+                    ScanDirectoryRecursive(item.Node, depth + 1, ct);
             });
+        }
+    }
+
+    /// <summary>
+    /// Adds up everything below <paramref name="node"/> without creating nodes for it: the tree stops
+    /// here (at --depth), the totals don't. Reparse points, virtual filesystems and --exclude names
+    /// are skipped as in a full scan. Large files below this point don't get nodes either.
+    /// </summary>
+    private void SummarizeDirectory(TreeNode node, DirectoryInfo dir, CancellationToken ct)
+    {
+        node.Truncated = true;
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(dir);
+
+        while (pending.Count > 0)
+        {
+            if (ct.IsCancellationRequested) return;
+
+            var current = pending.Pop();
+            try
+            {
+                foreach (var entry in current.EnumerateFileSystemInfos("*", ListOneFolder))
+                {
+                    if (ct.IsCancellationRequested) return;
+
+                    try
+                    {
+                        if (entry is DirectoryInfo subDir)
+                        {
+                            if ((subDir.Attributes & FileAttributes.ReparsePoint) != 0)
+                                continue;
+
+                            node.SummarizedDirectoryCount++;
+                            if (!IsSkipped(subDir))
+                                pending.Push(subDir);
+                        }
+                        else if (entry is FileInfo file)
+                        {
+                            AddFile(node, file, keepLargeFileNode: false);
+                        }
+                    }
+                    catch (UnauthorizedAccessException) { }
+                    catch (IOException) { }
+                }
+            }
+            catch (UnauthorizedAccessException) { continue; }
+            catch (IOException) { continue; }
+
+            CountDirectory(current.FullName);
+        }
+    }
+
+    private static readonly EnumerationOptions ListOneFolder = new()
+    {
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = false,
+        AttributesToSkip = 0,
+        ReturnSpecialDirectories = false
+    };
+
+    private bool IsSkipped(DirectoryInfo dir) =>
+        VirtualFsPaths.Contains(dir.FullName) ||
+        (_options.ExcludeNames != null && _options.ExcludeNames.Contains(dir.Name));
+
+    private static void AddFile(TreeNode node, FileInfo file, bool keepLargeFileNode)
+    {
+        long size;
+        try { size = file.Length; } catch { return; }
+
+        Interlocked.Increment(ref node.OwnFileCountBacking);
+
+        var ext = file.Extension.ToLowerInvariant();
+        if (string.IsNullOrEmpty(ext)) ext = "(no extension)";
+
+        lock (node.FilesByExtension)
+        {
+            if (node.FilesByExtension.TryGetValue(ext, out var existing))
+                node.FilesByExtension[ext] = existing + size;
+            else
+                node.FilesByExtension[ext] = size;
+        }
+
+        // Large files become child nodes (for drill-down, the largest-files list and file rules).
+        // Their size reaches the directory total through that node, so it must not also go into
+        // OwnSize, or it would be counted twice.
+        if (keepLargeFileNode && size >= LargeFileThreshold)
+        {
+            var fileNode = new TreeNode
+            {
+                Name = file.Name,
+                FullPath = file.FullName,
+                IsDirectory = false,
+                OwnSize = size,
+                TotalSize = size
+            };
+            lock (node.Children) { node.Children.Add(fileNode); }
+        }
+        else
+        {
+            Interlocked.Add(ref node.OwnSizeBacking, size);
+        }
+    }
+
+    private void CountDirectory(string path)
+    {
+        var count = Interlocked.Increment(ref _directoriesScanned);
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref _lastProgressTicks);
+        if (now - last > 100 && Interlocked.CompareExchange(ref _lastProgressTicks, now, last) == last)
+        {
+            Progress?.Invoke(count, path);
         }
     }
 

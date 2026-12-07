@@ -28,6 +28,15 @@ public class TreeNode
     public List<TreeNode> Children { get; set; } = [];
     public bool AccessDenied { get; set; }
     public bool IsSymlink { get; set; }
+
+    /// <summary>
+    /// The folder is at --depth: everything below it is counted in its sizes, but its subfolders
+    /// and large files have no nodes of their own.
+    /// </summary>
+    public bool Truncated { get; set; }
+
+    /// <summary>Subfolders of a <see cref="Truncated"/> folder: counted, but not kept as nodes.</summary>
+    public int SummarizedDirectoryCount { get; set; }
     public Dictionary<string, long> FilesByExtension { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public void ComputeTotals()
@@ -40,7 +49,7 @@ public class TreeNode
 
         TotalSize = OwnSize;
         FileCount = OwnFileCount;
-        DirectoryCount = 0;
+        DirectoryCount = SummarizedDirectoryCount;
 
         foreach (var child in Children)
         {

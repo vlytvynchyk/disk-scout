@@ -193,7 +193,7 @@ $ diskscout --path C:\
 | Option | Short | Default | Description |
 |---|---|---|---|
 | `--path` | `-p` | Current drive | Path to scan |
-| `--depth` | `-d` | 50 | Maximum scan depth |
+| `--depth` | `-d` | 50 | Folder levels kept in the tree. Deeper folders are still read and counted in the totals, but not listed (like `du -d`). To skip folders, use `--exclude` |
 | `--min-size` | `-m` | 1MB | Minimum size to display (e.g., 500KB, 10MB, 1GB) |
 | `--top-files` | `-t` | 20 | Number of largest files to show |
 | `--no-suggest` | | false | Hide space wasters and cleanup suggestions |
