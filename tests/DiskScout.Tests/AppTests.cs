@@ -49,6 +49,29 @@ public class AppTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_WithoutTerminal_SkipsDrillDownPrompt()
+    {
+        // No --no-interactive: redirected streams alone must turn the prompt off.
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, NoColor: true), input: "1");
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("Enter number to drill", _out.ToString());
+    }
+
+    [Fact]
+    public async Task Run_AtTerminal_OffersDrillDown()
+    {
+        var terminal = new ConsoleIO(_out, _err, new StringReader("q"),
+            IsOutputRedirected: false, IsErrorRedirected: true, IsInputRedirected: false);
+        using var cancellation = new ScanCancellation();
+
+        var exit = await App.RunAsync(new AppOptions(Path: _tempDir, NoColor: true), terminal, cancellation);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Enter number to drill", _out.ToString());
+    }
+
+    [Fact]
     public async Task Run_MissingPath_ExitsOneWithErrorOnStderr()
     {
         var missing = Path.Combine(_tempDir, "missing");

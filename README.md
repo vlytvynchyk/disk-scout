@@ -199,7 +199,7 @@ $ diskscout --path C:\
 | `--no-suggest` | | false | Hide space wasters and cleanup suggestions |
 | `--exclude` | `-e` | | Comma-separated directory names to skip |
 | `--output` | `-o` | | Export results to file (.json or .csv) |
-| `--no-interactive` | | false | Disable interactive drill-down |
+| `--no-interactive` | | false | Disable interactive drill-down. It is also skipped when the input or output is redirected |
 | `--no-color` | | false | Disable color output. Color is also off when `NO_COLOR` is set or the output is redirected to a file or pipe |
 
 ## Interactive Mode

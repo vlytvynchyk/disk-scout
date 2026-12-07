@@ -35,7 +35,7 @@ var noSuggestOption = new Option<bool>(
 
 var noInteractiveOption = new Option<bool>(
     "--no-interactive",
-    "Disable interactive drill-down mode");
+    "Disable interactive drill-down mode (it is also skipped when input or output is redirected)");
 
 var noColorOption = new Option<bool>(
     "--no-color",

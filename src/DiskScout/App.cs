@@ -59,6 +59,10 @@ public static class App
                 StringComparer.OrdinalIgnoreCase);
         }
 
+        // The drill-down needs a person at a terminal: with stdin or stdout redirected (a script,
+        // an agent, a pipe) it would only print a prompt that nobody answers.
+        var interactive = !options.NoInteractive && !io.IsInputRedirected && !io.IsOutputRedirected;
+
         var useColor = ColorPolicy.UseColor(options.NoColor, io);
         var renderer = new Renderer(new RenderOptions(options.Depth, minSize, NoColor: !useColor), io);
 
@@ -118,7 +122,7 @@ public static class App
             // A cancelled scan ends the run: no drill-down into partial data, no further drives.
             if (cancelled) break;
 
-            if (!options.NoInteractive)
+            if (interactive)
                 DrillDown(root, renderer, io);
         }
 
