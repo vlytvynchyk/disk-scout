@@ -38,7 +38,7 @@ public class Renderer
         return Green(s);
     }
 
-    public void RenderHeader(string path, TreeNode root)
+    public void RenderHeader(string path, TreeNode root, CoverageReport? coverage = null)
     {
         _io.Out.WriteLine();
         _io.Out.WriteLine(Bold($"  Disk Usage Analysis: {path}"));
@@ -61,7 +61,42 @@ public class Renderer
             }
         }
         catch { }
+
+        if (coverage != null)
+            RenderCoverage(coverage);
+
         _io.Out.WriteLine(new string('\u2500', Math.Min(_consoleWidth - 2, 100)));
+    }
+
+    /// <summary>
+    /// What the scan couldn't see: for a whole drive, the gap between the drive's used space and the
+    /// scanned total; for any scan, the folders that couldn't be read.
+    /// </summary>
+    public void RenderCoverage(CoverageReport coverage)
+    {
+        if (coverage.UsedBytes is long used && coverage.UnaccountedBytes is long gap)
+        {
+            if (gap >= 0)
+                _io.Out.WriteLine($"  Scanned {FormatSize(coverage.ScannedBytes)} of {FormatSize(used)} used: " +
+                    Yellow($"{FormatSize(gap)} is not in this scan") +
+                    " (folders that couldn't be read, file-system metadata).");
+            else
+                _io.Out.WriteLine($"  Scanned {FormatSize(coverage.ScannedBytes)}, more than the {FormatSize(used)} the drive reports as used: " +
+                    "files that share disk space (hard links, block-cloned copies) are counted once for each path.");
+        }
+
+        var unreadable = coverage.UnreadableFolders;
+        if (unreadable.Count == 0) return;
+
+        const int shown = 3;
+        var list = string.Join(", ", unreadable.Take(shown));
+        if (unreadable.Count > shown) list += $" and {unreadable.Count - shown:N0} more";
+
+        var folders = unreadable.Count == 1 ? "folder" : "folders";
+        var hint = coverage.Elevated ? ""
+            : OperatingSystem.IsWindows() ? " Run as Administrator to include them."
+            : " Run with sudo to include them.";
+        _io.Out.WriteLine(Yellow($"  {unreadable.Count:N0} {folders} couldn't be read, so their contents are missing from the totals:") + $" {list}.{hint}");
     }
 
     public void RenderTree(TreeNode node, int maxItems = 25)
@@ -77,6 +112,7 @@ public class Renderer
 
         if (children.Count == 0)
         {
+            RenderUnreadableChildren(node);
             _io.Out.WriteLine(node.Truncated
                 ? "  This folder is at --depth: its contents are counted in the total but not listed. Scan it directly, or raise --depth, to see them."
                 : "  No items above minimum size threshold.");
@@ -123,7 +159,23 @@ public class Renderer
             _io.Out.WriteLine($"        {new string(' ', barWidth)}  {FormatSize(remainderSize),10}  {"",5}  {Gray($"[{node.Children.Count - children.Count} more items]")}");
         }
 
+        RenderUnreadableChildren(node);
         _io.Out.WriteLine();
+    }
+
+    /// <summary>
+    /// Subfolders that couldn't be read count as 0 B, so the size filter would hide them: name them,
+    /// whatever their (unknown) size.
+    /// </summary>
+    private void RenderUnreadableChildren(TreeNode node)
+    {
+        var denied = node.Children.Where(c => c.AccessDenied).Select(c => c.Name + "/").ToList();
+        if (denied.Count == 0) return;
+
+        const int shown = 10;
+        var list = string.Join(", ", denied.Take(shown));
+        if (denied.Count > shown) list += $" and {denied.Count - shown:N0} more";
+        _io.Out.WriteLine(Gray($"        Couldn't read (size unknown): {list}"));
     }
 
     public void RenderLargestFiles(List<LargestFile> files)

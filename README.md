@@ -16,6 +16,7 @@ Fast disk usage analyzer with visual breakdown, space waster detection, and clea
 - Interactive drill-down navigation
 - Identifies common space wasters: `node_modules`, `bin/obj`, `.git`, package-manager caches (npm, pnpm, Yarn, pip, uv, NuGet, Gradle, Maven, Go, Cargo), browser caches, temp files, Docker and WSL disks, Python venvs, and more
 - Spots reclaimable Windows system files: `hiberfil.sys`, `Windows.old`, crash dumps
+- Says what a scan couldn't see: folders it couldn't read (run as Administrator to include them) and, for a whole drive, how much of the used space isn't in the scan
 - Suggests cleanup commands for each category
 - File type distribution analysis
 - Top N largest files listing

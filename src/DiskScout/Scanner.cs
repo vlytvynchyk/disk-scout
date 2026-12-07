@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace DiskScout;
 
 /// <param name="MaxDepth">
@@ -24,8 +26,18 @@ public class Scanner
     private long _directoriesScanned;
     private long _lastProgressTicks;
     private readonly ParallelOptions _parallelOptions;
+    private readonly ConcurrentBag<string> _unreadable = [];
 
     public long DirectoriesScanned => Interlocked.Read(ref _directoriesScanned);
+
+    /// <summary>
+    /// Folders that couldn't be listed (access denied, or an I/O error), shallowest first. Their
+    /// contents are missing from every total. Includes folders below --depth, which have no nodes.
+    /// </summary>
+    public IReadOnlyList<string> UnreadableFolders => _unreadable
+        .OrderBy(p => p.Count(c => c == Path.DirectorySeparatorChar))
+        .ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
+        .ToList();
 
     public event Action<long, string>? Progress;
 
@@ -131,14 +143,9 @@ public class Scanner
                 catch (IOException) { }
             }
         }
-        catch (UnauthorizedAccessException)
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
         {
-            node.AccessDenied = true;
-            return;
-        }
-        catch (IOException)
-        {
-            node.AccessDenied = true;
+            MarkUnreadable(node);
             return;
         }
 
@@ -173,6 +180,7 @@ public class Scanner
             if (ct.IsCancellationRequested) return;
 
             var current = pending.Pop();
+            var isOwnFolder = ReferenceEquals(current, dir);
             try
             {
                 foreach (var entry in current.EnumerateFileSystemInfos("*", ListOneFolder))
@@ -199,20 +207,34 @@ public class Scanner
                     catch (IOException) { }
                 }
             }
-            catch (UnauthorizedAccessException) { continue; }
-            catch (IOException) { continue; }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+            {
+                if (isOwnFolder)
+                    MarkUnreadable(node);
+                else
+                    _unreadable.Add(current.FullName);
+                continue;
+            }
 
             CountDirectory(current.FullName);
         }
     }
 
+    // IgnoreInaccessible would also hide a folder that can't be opened at all: it would look empty
+    // (0 B) instead of denied. Opening errors throw, and the callers record the folder as unreadable.
     private static readonly EnumerationOptions ListOneFolder = new()
     {
-        IgnoreInaccessible = true,
+        IgnoreInaccessible = false,
         RecurseSubdirectories = false,
         AttributesToSkip = 0,
         ReturnSpecialDirectories = false
     };
+
+    private void MarkUnreadable(TreeNode node)
+    {
+        node.AccessDenied = true;
+        _unreadable.Add(node.FullPath);
+    }
 
     private bool IsSkipped(DirectoryInfo dir) =>
         VirtualFsPaths.Contains(dir.FullName) ||

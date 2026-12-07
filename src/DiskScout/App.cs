@@ -103,7 +103,15 @@ public static class App
             var analyzer = new SpaceAnalyzer(options.TopFiles);
             var result = analyzer.Analyze(root);
 
-            renderer.RenderHeader(scanPath, root);
+            var coverage = Coverage.Compute(
+                root.TotalSize,
+                scanner.UnreadableFolders,
+                DriveSnapshot.TryCapture(scanPath),
+                // With --exclude the gap would mostly be the excluded folders: don't claim it.
+                isDriveRoot: Coverage.IsDriveRoot(scanPath) && excludeNames == null,
+                elevated: Environment.IsPrivilegedProcess);
+
+            renderer.RenderHeader(scanPath, root, coverage);
             renderer.RenderTree(root);
 
             if (result.FileTypeDistribution.Count > 0)
