@@ -5,14 +5,16 @@ public record RenderOptions(int Depth = 3, long MinimumSize = 1024 * 1024, bool 
 public class Renderer
 {
     private readonly RenderOptions _options;
+    private readonly ConsoleIO _io;
     private int _consoleWidth;
 
     private const string FullBlock = "\u2588";
     private const string LightBlock = "\u2591";
 
-    public Renderer(RenderOptions? options = null)
+    public Renderer(RenderOptions? options = null, ConsoleIO? io = null)
     {
         _options = options ?? new RenderOptions();
+        _io = io ?? ConsoleIO.Standard;
         try { _consoleWidth = Console.WindowWidth; }
         catch { _consoleWidth = 120; }
         if (_consoleWidth < 60) _consoleWidth = 60;
@@ -37,9 +39,9 @@ public class Renderer
 
     public void RenderHeader(string path, TreeNode root)
     {
-        Console.WriteLine();
-        Console.WriteLine(Bold($"  Disk Usage Analysis: {path}"));
-        Console.WriteLine(Bold($"  Total: {FormatSize(root.TotalSize)}  |  {root.FileCount:N0} files  |  {root.DirectoryCount:N0} directories"));
+        _io.Out.WriteLine();
+        _io.Out.WriteLine(Bold($"  Disk Usage Analysis: {path}"));
+        _io.Out.WriteLine(Bold($"  Total: {FormatSize(root.TotalSize)}  |  {root.FileCount:N0} files  |  {root.DirectoryCount:N0} directories"));
 
         // Drive info
         try
@@ -54,18 +56,18 @@ public class Renderer
                 var bar = new string('\u2588', filled) + new string('\u2591', barWidth - filled);
                 var color = pct > 90 ? Red(bar) : pct > 75 ? Yellow(bar) : Green(bar);
 
-                Console.WriteLine($"  Drive {drive.Name}  [{color}]  {pct:F1}% used  ({FormatSize(drive.AvailableFreeSpace)} free of {FormatSize(drive.TotalSize)})");
+                _io.Out.WriteLine($"  Drive {drive.Name}  [{color}]  {pct:F1}% used  ({FormatSize(drive.AvailableFreeSpace)} free of {FormatSize(drive.TotalSize)})");
             }
         }
         catch { }
-        Console.WriteLine(new string('\u2500', Math.Min(_consoleWidth - 2, 100)));
+        _io.Out.WriteLine(new string('\u2500', Math.Min(_consoleWidth - 2, 100)));
     }
 
     public void RenderTree(TreeNode node, int maxItems = 25)
     {
-        Console.WriteLine();
-        Console.WriteLine(Bold("  Largest directories and files:"));
-        Console.WriteLine();
+        _io.Out.WriteLine();
+        _io.Out.WriteLine(Bold("  Largest directories and files:"));
+        _io.Out.WriteLine();
 
         var children = node.Children
             .Where(c => c.TotalSize >= _options.MinimumSize)
@@ -74,7 +76,7 @@ public class Renderer
 
         if (children.Count == 0)
         {
-            Console.WriteLine("  No items above minimum size threshold.");
+            _io.Out.WriteLine("  No items above minimum size threshold.");
             return;
         }
 
@@ -107,7 +109,7 @@ public class Renderer
                             : child.AccessDenied ? Gray(nameDisplay)
                             : nameDisplay;
 
-            Console.WriteLine($"{indexStr}  {coloredBar}  {coloredSize}  {pctStr}  {coloredName}");
+            _io.Out.WriteLine($"{indexStr}  {coloredBar}  {coloredSize}  {pctStr}  {coloredName}");
         }
 
         // Show remainder
@@ -115,34 +117,34 @@ public class Renderer
         var remainderSize = node.TotalSize - shownSize;
         if (remainderSize > _options.MinimumSize)
         {
-            Console.WriteLine($"        {new string(' ', barWidth)}  {FormatSize(remainderSize),10}  {"",5}  {Gray($"[{node.Children.Count - children.Count} more items]")}");
+            _io.Out.WriteLine($"        {new string(' ', barWidth)}  {FormatSize(remainderSize),10}  {"",5}  {Gray($"[{node.Children.Count - children.Count} more items]")}");
         }
 
-        Console.WriteLine();
+        _io.Out.WriteLine();
     }
 
     public void RenderLargestFiles(List<LargestFile> files)
     {
         if (files.Count == 0) return;
 
-        Console.WriteLine(Bold("  Largest files:"));
-        Console.WriteLine();
+        _io.Out.WriteLine(Bold("  Largest files:"));
+        _io.Out.WriteLine();
 
         foreach (var file in files)
         {
             var sizeStr = FormatSize(file.Size).PadLeft(10);
             var coloredSize = Colorize(sizeStr, file.Size);
-            Console.WriteLine($"    {coloredSize}  {file.Path}");
+            _io.Out.WriteLine($"    {coloredSize}  {file.Path}");
         }
-        Console.WriteLine();
+        _io.Out.WriteLine();
     }
 
     public void RenderFileTypeDistribution(Dictionary<string, long> distribution, int topN = 15)
     {
         if (distribution.Count == 0) return;
 
-        Console.WriteLine(Bold("  File types by size:"));
-        Console.WriteLine();
+        _io.Out.WriteLine(Bold("  File types by size:"));
+        _io.Out.WriteLine();
 
         var top = distribution.Take(topN).ToList();
         long maxSize = top.Max(kv => kv.Value);
@@ -154,23 +156,23 @@ public class Renderer
             if (filled < 1) filled = 1;
             var bar = new string('\u2588', filled) + new string('\u2591', barWidth - filled);
             var coloredBar = Colorize(bar, size);
-            Console.WriteLine($"    {ext,-18} {coloredBar}  {FormatSize(size),10}");
+            _io.Out.WriteLine($"    {ext,-18} {coloredBar}  {FormatSize(size),10}");
         }
 
         if (distribution.Count > topN)
         {
             var rest = distribution.Skip(topN).Sum(kv => kv.Value);
-            Console.WriteLine($"    {"(other)",-18} {new string('\u2591', barWidth)}  {FormatSize(rest),10}");
+            _io.Out.WriteLine($"    {"(other)",-18} {new string('\u2591', barWidth)}  {FormatSize(rest),10}");
         }
-        Console.WriteLine();
+        _io.Out.WriteLine();
     }
 
     public void RenderSpaceWasters(List<SpaceWaster> wasters)
     {
         if (wasters.Count == 0) return;
 
-        Console.WriteLine(Bold("  Space wasters found:"));
-        Console.WriteLine();
+        _io.Out.WriteLine(Bold("  Space wasters found:"));
+        _io.Out.WriteLine();
 
         var grouped = wasters
             .GroupBy(w => w.Category)
@@ -181,15 +183,15 @@ public class Renderer
             var total = group.Sum(w => w.Size);
             var count = group.Count();
             var locations = count == 1 ? "location" : "locations";
-            Console.WriteLine($"    {Yellow(group.Key)}  ({Colorize(FormatSize(total), total)} total across {count} {locations})");
+            _io.Out.WriteLine($"    {Yellow(group.Key)}  ({Colorize(FormatSize(total), total)} total across {count} {locations})");
 
             foreach (var w in group.OrderByDescending(w => w.Size).Take(5))
             {
-                Console.WriteLine($"      {FormatSize(w.Size),10}  {Gray(w.Path)}");
+                _io.Out.WriteLine($"      {FormatSize(w.Size),10}  {Gray(w.Path)}");
             }
             if (count > 5)
-                Console.WriteLine($"      {Gray($"... and {count - 5} more")}");
-            Console.WriteLine();
+                _io.Out.WriteLine($"      {Gray($"... and {count - 5} more")}");
+            _io.Out.WriteLine();
         }
     }
 
@@ -197,18 +199,18 @@ public class Renderer
     {
         if (suggestions.Count == 0) return;
 
-        Console.WriteLine(Bold("  Cleanup suggestions:"));
-        Console.WriteLine();
+        _io.Out.WriteLine(Bold("  Cleanup suggestions:"));
+        _io.Out.WriteLine();
 
         int i = 1;
         foreach (var s in suggestions)
         {
             var savings = Colorize(FormatSize(s.PotentialSavings), s.PotentialSavings);
-            Console.WriteLine($"    {i}. {s.Action}");
-            Console.WriteLine($"       Potential savings: {savings}");
+            _io.Out.WriteLine($"    {i}. {s.Action}");
+            _io.Out.WriteLine($"       Potential savings: {savings}");
             if (!string.IsNullOrEmpty(s.Command))
-                Console.WriteLine($"       Command: {Cyan(s.Command)}");
-            Console.WriteLine();
+                _io.Out.WriteLine($"       Command: {Cyan(s.Command)}");
+            _io.Out.WriteLine();
             i++;
         }
     }
@@ -221,19 +223,19 @@ public class Renderer
 
         if (navigable.Count == 0)
         {
-            Console.WriteLine(Gray("  No subdirectories to drill into."));
+            _io.Out.WriteLine(Gray("  No subdirectories to drill into."));
             return -2;
         }
 
         while (true)
         {
-            Console.Write("  Enter number to drill into a directory, ");
-            Console.Write(Cyan("b"));
-            Console.Write(" to go back, ");
-            Console.Write(Cyan("q"));
-            Console.Write(" to quit: ");
+            _io.Out.Write("  Enter number to drill into a directory, ");
+            _io.Out.Write(Cyan("b"));
+            _io.Out.Write(" to go back, ");
+            _io.Out.Write(Cyan("q"));
+            _io.Out.Write(" to quit: ");
 
-            var input = Console.ReadLine()?.Trim();
+            var input = _io.In.ReadLine()?.Trim();
             if (string.IsNullOrEmpty(input) || input.Equals("q", StringComparison.OrdinalIgnoreCase))
                 return -2; // quit
 
@@ -255,19 +257,19 @@ public class Renderer
                 }
             }
 
-            Console.WriteLine(Gray("  Invalid selection. Enter a directory number, 'b', or 'q'."));
+            _io.Out.WriteLine(Gray("  Invalid selection. Enter a directory number, 'b', or 'q'."));
         }
     }
 
     public void RenderProgress(long dirs, string currentPath)
     {
         var truncated = TruncatePath(currentPath, _consoleWidth - 35);
-        Console.Write($"\r  Scanning... {dirs:N0} directories  {Gray(truncated)}".PadRight(_consoleWidth - 1));
+        _io.Out.Write($"\r  Scanning... {dirs:N0} directories  {Gray(truncated)}".PadRight(_consoleWidth - 1));
     }
 
     public void ClearProgress()
     {
-        Console.Write("\r" + new string(' ', _consoleWidth - 1) + "\r");
+        _io.Out.Write("\r" + new string(' ', _consoleWidth - 1) + "\r");
     }
 
     public static string FormatSize(long bytes)

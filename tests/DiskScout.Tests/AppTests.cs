@@ -1,0 +1,76 @@
+namespace DiskScout.Tests;
+
+public class AppTests : IDisposable
+{
+    private readonly string _tempDir;
+    private readonly StringWriter _out = new();
+    private readonly StringWriter _err = new();
+
+    public AppTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "diskscout-app-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(Path.Combine(_tempDir, "sub"));
+        File.WriteAllBytes(Path.Combine(_tempDir, "sub", "data.bin"), new byte[2 * 1024 * 1024]);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_tempDir, true); } catch { }
+    }
+
+    private async Task<int> RunAsync(AppOptions options, string input = "")
+    {
+        using var cancellation = new ScanCancellation();
+        return await App.RunAsync(options, TestIO.Redirected(_out, _err, input), cancellation);
+    }
+
+    [Fact]
+    public async Task Run_ScansAndPrintsReport()
+    {
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, NoInteractive: true, NoColor: true));
+
+        Assert.Equal(0, exit);
+        var output = _out.ToString();
+        Assert.Contains($"Disk Usage Analysis: {_tempDir}", output);
+        Assert.Contains("sub/", output);
+        Assert.Equal("", _err.ToString());
+    }
+
+    [Fact]
+    public async Task Run_MissingPath_ExitsOneWithErrorOnStderr()
+    {
+        var missing = Path.Combine(_tempDir, "missing");
+
+        var exit = await RunAsync(new AppOptions(Path: missing, NoInteractive: true, NoColor: true));
+
+        Assert.Equal(1, exit);
+        Assert.Contains("does not exist", _err.ToString());
+        Assert.DoesNotContain("does not exist", _out.ToString());
+    }
+
+    [Fact]
+    public async Task Run_ExportsJson()
+    {
+        var file = Path.Combine(_tempDir, "report.json");
+
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, NoInteractive: true, NoColor: true, OutputFile: file));
+
+        Assert.Equal(0, exit);
+        Assert.Contains("\"totalSize\"", File.ReadAllText(file));
+        Assert.Contains("Results exported to", _out.ToString());
+    }
+
+    [Fact]
+    public void ScanCancellation_StopsOnlyARunningScan()
+    {
+        using var cancellation = new ScanCancellation();
+
+        Assert.False(cancellation.TryCancelScan()); // not scanning: Ctrl+C ends the process
+
+        cancellation.Scanning = true;
+        Assert.True(cancellation.TryCancelScan()); // first press stops the scan
+        Assert.True(cancellation.Token.IsCancellationRequested);
+
+        Assert.False(cancellation.TryCancelScan()); // second press ends the process
+    }
+}

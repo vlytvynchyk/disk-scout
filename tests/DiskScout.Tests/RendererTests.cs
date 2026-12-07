@@ -23,20 +23,15 @@ public class RendererTests
         Assert.Equal("5.50 GB", Renderer.FormatSize(size));
     }
 
-    private static string CaptureConsole(Action action)
+    private readonly StringWriter _out = new();
+    private readonly ConsoleIO _io;
+
+    public RendererTests() => _io = TestIO.Redirected(_out);
+
+    private string CaptureConsole(Action action)
     {
-        var original = Console.Out;
-        using var writer = new StringWriter();
-        Console.SetOut(writer);
-        try
-        {
-            action();
-            return writer.ToString();
-        }
-        finally
-        {
-            Console.SetOut(original);
-        }
+        action();
+        return _out.ToString();
     }
 
     private static TreeNode CreateTestTree()
@@ -77,7 +72,7 @@ public class RendererTests
     public void RenderTree_ShowsDirectoryNames()
     {
         var root = CreateTestTree();
-        var renderer = new Renderer(new RenderOptions(NoColor: true));
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
 
         var output = CaptureConsole(() => renderer.RenderTree(root));
 
@@ -89,7 +84,7 @@ public class RendererTests
     public void RenderTree_ShowsSizes()
     {
         var root = CreateTestTree();
-        var renderer = new Renderer(new RenderOptions(NoColor: true));
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
 
         var output = CaptureConsole(() => renderer.RenderTree(root));
 
@@ -100,7 +95,7 @@ public class RendererTests
     public void RenderTree_ShowsPercentages()
     {
         var root = CreateTestTree();
-        var renderer = new Renderer(new RenderOptions(NoColor: true));
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
 
         var output = CaptureConsole(() => renderer.RenderTree(root));
 
@@ -112,7 +107,7 @@ public class RendererTests
     {
         var root = CreateTestTree();
         // Set min size to 100MB - should hide small-dir
-        var renderer = new Renderer(new RenderOptions(MinimumSize: 100_000_000, NoColor: true));
+        var renderer = new Renderer(new RenderOptions(MinimumSize: 100_000_000, NoColor: true), _io);
 
         var output = CaptureConsole(() => renderer.RenderTree(root));
 
@@ -124,7 +119,7 @@ public class RendererTests
     public void RenderHeader_ShowsTotalAndPath()
     {
         var root = CreateTestTree();
-        var renderer = new Renderer(new RenderOptions(NoColor: true));
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
 
         var output = CaptureConsole(() => renderer.RenderHeader("C:\\test", root));
 
@@ -142,7 +137,7 @@ public class RendererTests
             new("C:\\test\\med.iso", 500_000_000)
         };
 
-        var renderer = new Renderer(new RenderOptions(NoColor: true));
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
         var output = CaptureConsole(() => renderer.RenderLargestFiles(files));
 
         Assert.Contains("big.zip", output);
@@ -159,7 +154,7 @@ public class RendererTests
             [".txt"] = 1_000_000
         };
 
-        var renderer = new Renderer(new RenderOptions(NoColor: true));
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
         var output = CaptureConsole(() => renderer.RenderFileTypeDistribution(dist));
 
         Assert.Contains(".dll", output);
@@ -176,7 +171,7 @@ public class RendererTests
             new(".NET Build Output", "C:\\c\\bin", 200_000_000, "build")
         };
 
-        var renderer = new Renderer(new RenderOptions(NoColor: true));
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
         var output = CaptureConsole(() => renderer.RenderSpaceWasters(wasters));
 
         Assert.Contains("node_modules", output);
@@ -192,7 +187,7 @@ public class RendererTests
             new("Hibernation File", "C:\\hiberfil.sys", 27L * 1024 * 1024 * 1024, "hibernation")
         };
 
-        var renderer = new Renderer(new RenderOptions(NoColor: true));
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
         var output = CaptureConsole(() => renderer.RenderSpaceWasters(wasters));
 
         Assert.Contains("across 1 location)", output);
@@ -206,7 +201,7 @@ public class RendererTests
             new("node_modules", "Delete them", 500_000_000, "npx npkill")
         };
 
-        var renderer = new Renderer(new RenderOptions(NoColor: true));
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
         var output = CaptureConsole(() => renderer.RenderSuggestions(suggestions));
 
         Assert.Contains("Delete them", output);
@@ -225,7 +220,7 @@ public class RendererTests
         };
         root.ComputeTotals();
 
-        var renderer = new Renderer(new RenderOptions(NoColor: true));
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
         var output = CaptureConsole(() => renderer.RenderTree(root));
 
         Assert.Contains("No items above minimum size threshold", output);
