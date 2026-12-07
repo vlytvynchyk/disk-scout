@@ -202,6 +202,14 @@ $ diskscout --path C:\
 | `--no-interactive` | | false | Disable interactive drill-down. It is also skipped when the input or output is redirected |
 | `--no-color` | | false | Disable color output. Color is also off when `NO_COLOR` is set or the output is redirected to a file or pipe |
 
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | The scan ran. A scan stopped with Ctrl+C also exits 0, after showing partial results. |
+| 1 | Run-time error, such as a path that doesn't exist |
+| 2 | Wrong command line: an unknown option, or a value DiskScout can't use (`--min-size 10XB`, a negative `--depth`) |
+
 ## Interactive Mode
 
 After scanning, use the interactive drill-down to explore directories:

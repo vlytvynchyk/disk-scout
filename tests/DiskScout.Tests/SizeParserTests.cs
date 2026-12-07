@@ -60,6 +60,31 @@ public class SizeParserTests
     }
 
     [Theory]
+    [InlineData("500KB", 512000)]
+    [InlineData("1,5MB", 1572864)]
+    [InlineData("0", 0)]
+    public void TryParse_Valid(string input, long expected)
+    {
+        Assert.True(SizeParser.TryParse(input, out var bytes));
+        Assert.Equal(expected, bytes);
+    }
+
+    [Theory]
+    [InlineData("10XB")]
+    [InlineData("abc")]
+    [InlineData("MB")]
+    [InlineData("-5MB")]
+    [InlineData("-1")]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    [InlineData("99999999TB")]
+    public void TryParse_Invalid(string? input)
+    {
+        Assert.False(SizeParser.TryParse(input, out _));
+    }
+
+    [Theory]
     [InlineData("en-US")]
     [InlineData("de-DE")] // "." is the thousands separator: 1.5 used to parse as 15
     [InlineData("uk-UA")] // "," is the decimal separator: 1.5 used to fall back to the default

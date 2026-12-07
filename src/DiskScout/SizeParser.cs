@@ -13,10 +13,19 @@ public static class SizeParser
         ("B", 1L)
     ];
 
-    public static long Parse(string sizeStr, long defaultValue = 1024 * 1024)
+    /// <summary>Like <see cref="TryParse"/>, but falls back to <paramref name="defaultValue"/>.</summary>
+    public static long Parse(string sizeStr, long defaultValue = 1024 * 1024) =>
+        TryParse(sizeStr, out var bytes) ? bytes : defaultValue;
+
+    /// <summary>
+    /// Parses a size such as "500KB", "10MB", "1.5GB" or a plain number of bytes. Fails on an empty
+    /// string, an unknown unit ("10XB") and a negative number.
+    /// </summary>
+    public static bool TryParse(string? sizeStr, out long bytes)
     {
+        bytes = 0;
         if (string.IsNullOrWhiteSpace(sizeStr))
-            return defaultValue;
+            return false;
 
         sizeStr = sizeStr.Trim().ToUpperInvariant();
 
@@ -26,14 +35,22 @@ public static class SizeParser
             {
                 // Same result in every locale: "1.5GB" and "1,5GB" both mean one and a half gigabytes.
                 var numStr = sizeStr[..^suffix.Length].Trim().Replace(',', '.');
-                if (double.TryParse(numStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
-                    return (long)(val * mult);
+                if (double.TryParse(numStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double val) &&
+                    val >= 0 && val * mult <= long.MaxValue)
+                {
+                    bytes = (long)(val * mult);
+                    return true;
+                }
+                return false;
             }
         }
 
-        if (long.TryParse(sizeStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out long bytes))
-            return bytes;
+        if (long.TryParse(sizeStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out long plain) && plain >= 0)
+        {
+            bytes = plain;
+            return true;
+        }
 
-        return defaultValue;
+        return false;
     }
 }

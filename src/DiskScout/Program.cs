@@ -1,4 +1,6 @@
 using System.CommandLine;
+using System.CommandLine.Builder;
+using System.CommandLine.Parsing;
 using DiskScout;
 
 var pathOption = new Option<string?>(
@@ -76,5 +78,20 @@ rootCommand.SetHandler(async (context) =>
     context.ExitCode = await App.RunAsync(options, ConsoleIO.Standard, cancellation);
 });
 
-return await rootCommand.InvokeAsync(args);
+// UseDefaults() without its parse-error exit code of 1: a wrong command line exits with 2, like
+// a bad value that App.RunAsync rejects.
+var parser = new CommandLineBuilder(rootCommand)
+    .UseVersionOption()
+    .UseHelp()
+    .UseEnvironmentVariableDirective()
+    .UseParseDirective()
+    .UseSuggestDirective()
+    .RegisterWithDotnetSuggest()
+    .UseTypoCorrections()
+    .UseParseErrorReporting(ExitCodes.UsageError)
+    .UseExceptionHandler()
+    .CancelOnProcessTermination()
+    .Build();
+
+return await parser.InvokeAsync(args);
 

@@ -83,6 +83,37 @@ public class AppTests : IDisposable
         Assert.DoesNotContain("does not exist", _out.ToString());
     }
 
+    [Theory]
+    [InlineData("10XB")]
+    [InlineData("-1MB")]
+    [InlineData("abc")]
+    public async Task Run_BadMinSize_ExitsTwoBeforeScanning(string minSize)
+    {
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, MinSize: minSize, NoInteractive: true));
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Contains("--min-size", _err.ToString());
+        Assert.Equal("", _out.ToString()); // nothing was scanned
+    }
+
+    [Fact]
+    public async Task Run_NegativeDepth_ExitsTwo()
+    {
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, Depth: -1, NoInteractive: true));
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Contains("--depth", _err.ToString());
+    }
+
+    [Fact]
+    public async Task Run_NegativeTopFiles_ExitsTwo()
+    {
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, TopFiles: -5, NoInteractive: true));
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Contains("--top-files", _err.ToString());
+    }
+
     [Fact]
     public async Task Run_ExportsJson()
     {

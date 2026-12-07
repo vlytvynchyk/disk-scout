@@ -17,6 +17,14 @@ public static class App
 {
     public static async Task<int> RunAsync(AppOptions options, ConsoleIO io, ScanCancellation cancellation)
     {
+        // Values the parser accepts but the scan can't use: stop before scanning, not after.
+        if (!SizeParser.TryParse(options.MinSize, out var minSize))
+            return UsageError(io, $"--min-size '{options.MinSize}' is not a size. Use a number with an optional unit: 500KB, 10MB, 1.5GB.");
+        if (options.Depth < 0)
+            return UsageError(io, $"--depth must be 0 or more (got {options.Depth}).");
+        if (options.TopFiles < 0)
+            return UsageError(io, $"--top-files must be 0 or more (got {options.TopFiles}).");
+
         var exportFormat = ExportFormat.None;
         if (!string.IsNullOrEmpty(options.OutputFile))
         {
@@ -28,8 +36,6 @@ public static class App
             };
         }
 
-        var minSize = SizeParser.Parse(options.MinSize);
-
         // Determine what to scan
         var scanPaths = new List<string>();
         if (!string.IsNullOrEmpty(options.Path))
@@ -37,7 +43,7 @@ public static class App
             if (!Directory.Exists(options.Path))
             {
                 io.Err.WriteLine($"Error: Path '{options.Path}' does not exist.");
-                return 1;
+                return ExitCodes.Error;
             }
             scanPaths.Add(Path.GetFullPath(options.Path));
         }
@@ -126,7 +132,13 @@ public static class App
                 DrillDown(root, renderer, io);
         }
 
-        return 0;
+        return ExitCodes.Success;
+    }
+
+    private static int UsageError(ConsoleIO io, string message)
+    {
+        io.Err.WriteLine($"Error: {message}");
+        return ExitCodes.UsageError;
     }
 
     private static void DrillDown(TreeNode root, Renderer renderer, ConsoleIO io)
