@@ -96,7 +96,7 @@ public static class App
             var cancelled = cancellation.IsCancellationRequested;
 
             renderer.ClearProgress();
-            io.Out.WriteLine($"  Scanned {scanner.DirectoriesScanned:N0} directories.");
+            io.Out.WriteLine($"  Scanned {Renderer.Count(scanner.DirectoriesScanned, "directory", "directories")}.");
             if (cancelled)
                 io.Out.WriteLine("  Scan cancelled - showing partial results.");
 

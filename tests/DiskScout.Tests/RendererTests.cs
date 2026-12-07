@@ -227,6 +227,32 @@ public class RendererTests
     }
 
     [Fact]
+    public void RenderHeader_OneFileAndOneDirectory_AreSingular()
+    {
+        var root = new TreeNode
+        {
+            Name = "C:\\one", FullPath = "C:\\one", IsDirectory = true,
+            Children = [new TreeNode { Name = "sub", FullPath = "C:\\one\\sub", IsDirectory = true, OwnSize = 10, OwnFileCount = 1 }]
+        };
+        root.ComputeTotals();
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
+
+        var output = CaptureConsole(() => renderer.RenderHeader("C:\\one", root));
+
+        Assert.Contains("|  1 file  |  1 directory", output);
+    }
+
+    [Theory]
+    [InlineData(0, "files")]
+    [InlineData(1, "file")]
+    [InlineData(1234, "files")]
+    public void Count_PicksSingularOrPlural(long count, string word)
+    {
+        // The number uses the current culture's group separator, so build the expectation the same way.
+        Assert.Equal($"{count:N0} {word}", Renderer.Count(count, "file", "files"));
+    }
+
+    [Fact]
     public void RenderTree_TruncatedFolder_ExplainsWhyNothingIsListed()
     {
         var node = new TreeNode { Name = "deep", FullPath = @"C:\deep", IsDirectory = true, OwnSize = 5_000_000, Truncated = true };

@@ -42,7 +42,7 @@ public class Renderer
     {
         _io.Out.WriteLine();
         _io.Out.WriteLine(Bold($"  Disk Usage Analysis: {path}"));
-        _io.Out.WriteLine(Bold($"  Total: {FormatSize(root.TotalSize)}  |  {root.FileCount:N0} files  |  {root.DirectoryCount:N0} directories"));
+        _io.Out.WriteLine(Bold($"  Total: {FormatSize(root.TotalSize)}  |  {Count(root.FileCount, "file", "files")}  |  {Count(root.DirectoryCount, "directory", "directories")}"));
 
         // Drive info
         try
@@ -164,7 +164,7 @@ public class Renderer
         var remainderSize = node.TotalSize - shownSize;
         if (remainderSize > _options.MinimumSize)
         {
-            _io.Out.WriteLine($"        {new string(' ', barWidth)}  {FormatSize(remainderSize),10}  {"",5}  {Gray($"[{node.Children.Count - children.Count} more items]")}");
+            _io.Out.WriteLine($"        {new string(' ', barWidth)}  {FormatSize(remainderSize),10}  {"",5}  {Gray($"[{Count(node.Children.Count - children.Count, "more item", "more items")}]")}");
         }
 
         RenderUnreadableChildren(node);
@@ -346,6 +346,10 @@ public class Renderer
         _io.Err.Write("\r" + new string(' ', _consoleWidth - 1) + "\r");
         _progressShown = false;
     }
+
+    /// <summary>"1 file", "2 files", "1,234 files".</summary>
+    public static string Count(long count, string singular, string plural) =>
+        $"{count:N0} {(count == 1 ? singular : plural)}";
 
     public static string FormatSize(long bytes)
     {
