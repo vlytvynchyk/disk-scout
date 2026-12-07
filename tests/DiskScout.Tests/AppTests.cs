@@ -37,6 +37,18 @@ public class AppTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_RedirectedOutput_HasNoEscapeCodesOrCarriageReturns()
+    {
+        // No --no-color: redirected output alone must keep the report plain.
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, NoInteractive: true));
+
+        Assert.Equal(0, exit);
+        Assert.False(_out.ToString().Contains('\x1b'), "ANSI escape code in stdout");
+        Assert.False(_out.ToString().Replace(Environment.NewLine, "\n").Contains('\r'), "carriage return in stdout");
+        Assert.Equal("", _err.ToString()); // stderr is redirected too, so no progress frames
+    }
+
+    [Fact]
     public async Task Run_MissingPath_ExitsOneWithErrorOnStderr()
     {
         var missing = Path.Combine(_tempDir, "missing");

@@ -225,4 +225,44 @@ public class RendererTests
 
         Assert.Contains("No items above minimum size threshold", output);
     }
+
+    [Fact]
+    public void RenderProgress_RedirectedStderr_WritesNothing()
+    {
+        var err = new StringWriter();
+        var renderer = new Renderer(new RenderOptions(), TestIO.Redirected(_out, err));
+
+        renderer.RenderProgress(10, @"C:\some\folder");
+        renderer.ClearProgress();
+
+        Assert.Equal("", err.ToString());
+        Assert.Equal("", _out.ToString());
+    }
+
+    [Fact]
+    public void RenderProgress_TerminalStderr_GoesToStderrOnly()
+    {
+        var err = new StringWriter();
+        var io = new ConsoleIO(_out, err, new StringReader(""),
+            IsOutputRedirected: true, IsErrorRedirected: false, IsInputRedirected: true);
+        var renderer = new Renderer(new RenderOptions(NoColor: true), io);
+
+        renderer.RenderProgress(10, @"C:\some\folder");
+        renderer.ClearProgress();
+
+        Assert.Contains("Scanning... 10 directories", err.ToString());
+        Assert.Equal("", _out.ToString());
+    }
+
+    [Fact]
+    public void Render_NoColor_WritesNoEscapeCodes()
+    {
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
+        var root = CreateTestTree();
+
+        renderer.RenderHeader(@"C:\test", root);
+        renderer.RenderTree(root);
+
+        Assert.False(_out.ToString().Contains('\x1b'), "ANSI escape code in the output");
+    }
 }

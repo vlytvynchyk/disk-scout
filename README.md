@@ -200,7 +200,7 @@ $ diskscout --path C:\
 | `--exclude` | `-e` | | Comma-separated directory names to skip |
 | `--output` | `-o` | | Export results to file (.json or .csv) |
 | `--no-interactive` | | false | Disable interactive drill-down |
-| `--no-color` | | false | Disable color output |
+| `--no-color` | | false | Disable color output. Color is also off when `NO_COLOR` is set or the output is redirected to a file or pipe |
 
 ## Interactive Mode
 

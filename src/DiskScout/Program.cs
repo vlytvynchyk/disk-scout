@@ -1,9 +1,6 @@
 using System.CommandLine;
 using DiskScout;
 
-// Enable ANSI escape codes on Windows
-EnableVirtualTerminal();
-
 var pathOption = new Option<string?>(
     ["--path", "-p"],
     "Path to scan (default: current drive)");
@@ -42,7 +39,7 @@ var noInteractiveOption = new Option<bool>(
 
 var noColorOption = new Option<bool>(
     "--no-color",
-    "Disable color output");
+    "Disable color output (it is also off when NO_COLOR is set or output is redirected)");
 
 var outputOption = new Option<string?>(
     ["--output", "-o"],
@@ -81,19 +78,3 @@ rootCommand.SetHandler(async (context) =>
 
 return await rootCommand.InvokeAsync(args);
 
-
-static void EnableVirtualTerminal()
-{
-    if (!OperatingSystem.IsWindows()) return;
-
-    try
-    {
-        // .NET 8 on Windows Terminal / modern conhost supports ANSI by default.
-        // Write a test escape sequence to verify.
-        Console.Write("\x1b[0m");
-    }
-    catch
-    {
-        // Silently ignore - colors just won't work
-    }
-}

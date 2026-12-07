@@ -7,6 +7,7 @@ public class Renderer
     private readonly RenderOptions _options;
     private readonly ConsoleIO _io;
     private int _consoleWidth;
+    private bool _progressShown;
 
     private const string FullBlock = "\u2588";
     private const string LightBlock = "\u2591";
@@ -261,15 +262,27 @@ public class Renderer
         }
     }
 
+    /// <summary>
+    /// The live "Scanning..." line. It goes to stderr, and only when stderr is a terminal: in a
+    /// file or a pipe the carriage-return frames would only be noise (and they name every folder).
+    /// </summary>
     public void RenderProgress(long dirs, string currentPath)
     {
+        if (_io.IsErrorRedirected) return;
+
         var truncated = TruncatePath(currentPath, _consoleWidth - 35);
-        _io.Out.Write($"\r  Scanning... {dirs:N0} directories  {Gray(truncated)}".PadRight(_consoleWidth - 1));
+        var text = $"  Scanning... {dirs:N0} directories  ";
+        var padding = Math.Max(0, _consoleWidth - 1 - text.Length - truncated.Length);
+        _io.Err.Write("\r" + text + Gray(truncated) + new string(' ', padding));
+        _progressShown = true;
     }
 
     public void ClearProgress()
     {
-        _io.Out.Write("\r" + new string(' ', _consoleWidth - 1) + "\r");
+        if (!_progressShown) return;
+
+        _io.Err.Write("\r" + new string(' ', _consoleWidth - 1) + "\r");
+        _progressShown = false;
     }
 
     public static string FormatSize(long bytes)

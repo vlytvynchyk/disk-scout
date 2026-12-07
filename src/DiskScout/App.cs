@@ -59,7 +59,8 @@ public static class App
                 StringComparer.OrdinalIgnoreCase);
         }
 
-        var renderer = new Renderer(new RenderOptions(options.Depth, minSize, options.NoColor), io);
+        var useColor = ColorPolicy.UseColor(options.NoColor, io);
+        var renderer = new Renderer(new RenderOptions(options.Depth, minSize, NoColor: !useColor), io);
 
         foreach (var scanPath in scanPaths)
         {
