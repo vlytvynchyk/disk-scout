@@ -331,8 +331,7 @@ public sealed class DiskScoutTools(
         lock (entry.Sync)
         {
             var node = TreePaths.Find(report.Root, path)
-                ?? throw new McpException($"'{path}' is not in scan {entry.Id} of {report.Path}" +
-                                          " (it may be below the scan's depth, excluded, or inside a link).");
+                ?? throw new McpException(NotInScan(path, entry.Id, report.Path));
             return (entry, report, node);
         }
     }
@@ -346,10 +345,23 @@ public sealed class DiskScoutTools(
             : throw new McpException($"Scan {entry.Id} is still running ({entry.DirectoriesScanned} folders so far): call scan_status until it is complete.");
     }
 
-    private string NoScanFor(string path) =>
-        store.Entries.FirstOrDefault(e => e.Report == null && TreePaths.IsUnder(path, e.Path)) is { } running
-            ? $"Scan {running.Id} of {running.Path} is still running ({running.DirectoriesScanned} folders so far): call scan_status until it is complete."
-            : $"No finished scan holds '{path}': call scan with it (or a folder above it) first.";
+    private string NoScanFor(string path)
+    {
+        var entries = store.Entries;
+        if (entries.FirstOrDefault(e => e.Report == null && TreePaths.IsUnder(path, e.Path)) is { } running)
+            return $"Scan {running.Id} of {running.Path} is still running ({running.DirectoriesScanned} folders so far): call scan_status until it is complete.";
+
+        // A finished scan covers the path, but its tree has no node for it.
+        if (entries.FirstOrDefault(e => e.Report is { } r && TreePaths.IsUnder(path, r.Path)) is { Report: { } report } covering)
+            return NotInScan(path, covering.Id, report.Path);
+
+        return $"No scan holds '{path}': call scan with it (or a folder above it) first.";
+    }
+
+    private static string NotInScan(string path, string scanId, string scanPath) =>
+        $"'{path}' is not in scan {scanId} of {scanPath}. Either it didn't exist then (rescan its folder to pick it up), " +
+        "or it is a file under 100 MB (counted in its folder, which children and explain show), " +
+        "or it is below the scan's depth, inside an excluded folder, or inside a link (links aren't followed).";
 
     // GetFullPath spells a path the way the scanner does: on Windows it expands 8.3 short names
     // (C:\Users\JOHNDO~1), which a tree lookup would otherwise miss.

@@ -120,6 +120,12 @@ public class McpToolsTests : IDisposable
         var tools = ToolsWith(Work());
 
         Assert.Contains("call scan", Assert.Throws<McpException>(() => tools.Children("D:/other")).Message);
+        // Inside the scanned folder, but not in its tree: no new scan needed.
+        var missing = Assert.Throws<McpException>(() => tools.Explain("C:/work/app/readme.md")).Message;
+        Assert.StartsWith("'C:", missing);
+        Assert.Contains("is not in scan scan-1 of C:/work", missing);
+        Assert.Contains("under 100 MB", missing);
+        Assert.DoesNotContain("call scan", missing);
         Assert.Throws<McpException>(() => tools.Children("C:/work", levels: 0));
         Assert.Throws<McpException>(() => tools.Children("C:/work", minSize: "10XB"));
         Assert.Throws<McpException>(() => tools.Children("work"));
