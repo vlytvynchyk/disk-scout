@@ -73,6 +73,7 @@ public class SpaceAnalyzer
         new HibernationFileRule(),
         new WindowsUpgradeRule(),
         new CrashDumpRule(),
+        new VisualStudioCacheRule(),
         .. PackageCacheRule.All,
         // Last: any cache its tool tagged, once no specific rule has claimed it.
         new TaggedCacheRule(),

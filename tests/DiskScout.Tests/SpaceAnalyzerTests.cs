@@ -579,6 +579,32 @@ public class SpaceAnalyzerTests
         Assert.Empty(result.SpaceWasters);
     }
 
+    [Fact]
+    public void Analyze_VisualStudioCache_LeavesOutTheInstallersOwnFolders()
+    {
+        const string packages = "C:/ProgramData/Microsoft/VisualStudio/Packages";
+        var result = AnalyzeTree(DirNode("C:/ProgramData",
+            DirNode(packages,
+                SizedDir($"{packages}/_Instances", 50_000_000),
+                SizedDir($"{packages}/_bootstrapper", 20_000_000),
+                SizedDir($"{packages}/Microsoft.VisualStudio.Workload.ManagedDesktop,version=17.12", 3 * GB),
+                SizedDir($"{packages}/Win11SDK_10.0.26100,version=10.0.26100.1", 2 * GB))));
+
+        var waster = Assert.Single(result.SpaceWasters);
+        Assert.Equal("Visual Studio Installer Cache", waster.Category);
+        Assert.Equal(5 * GB, waster.Size);
+        Assert.Equal(WasterKind.Review, waster.Kind);
+        Assert.Contains("_Instances", Assert.Single(result.Suggestions).Command);
+    }
+
+    [Fact]
+    public void Analyze_OtherPackagesFolders_AreNotTheVisualStudioCache()
+    {
+        var result = AnalyzeTree(DirNode("/r", SizedDir("C:/Users/u/AppData/Local/Microsoft/VisualStudio/Packages", 2 * GB)));
+
+        Assert.Empty(result.SpaceWasters);
+    }
+
     private static TreeNode FileNode(string fullPath, long size) => new()
     {
         Name = NameOf(fullPath),
