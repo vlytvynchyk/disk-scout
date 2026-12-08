@@ -53,13 +53,21 @@ public class SpaceAnalyzer
         _fileRules = _rules.Where(r => r.Target.HasFlag(RuleTarget.File)).ToArray();
     }
 
-    public static IReadOnlyList<ISpaceWasterRule> DefaultRules { get; } =
+    /// <summary>The rules for this machine: package caches are also found where its environment variables moved them.</summary>
+    public static IReadOnlyList<ISpaceWasterRule> DefaultRules { get; } = CreateDefaultRules(SystemEnvironment.Instance);
+
+    /// <summary>
+    /// The rules in the order they are tried. The environment only adds exact folders that
+    /// variables moved caches to (NUGET_PACKAGES, npm_config_cache, ...); path tails still find
+    /// every cache in its default place.
+    /// </summary>
+    public static IReadOnlyList<ISpaceWasterRule> CreateDefaultRules(IEnvironmentReader environment) =>
     [
         new NodeModulesRule(),
         new GitRepositoryRule(),
         new DotNetBuildOutputRule(),
-        new NuGetPackagesRule(),
-        new NuGetHttpCacheRule(),
+        new NuGetPackagesRule(environment),
+        new NuGetHttpCacheRule(environment),
         new PythonCacheRule(),
         new PythonVenvRule(),
         new RustBuildOutputRule(),
@@ -75,7 +83,7 @@ public class SpaceAnalyzer
         new WindowsUpgradeRule(),
         new CrashDumpRule(),
         new VisualStudioCacheRule(),
-        .. PackageCacheRule.All,
+        .. PackageCacheRule.All.Select(rule => rule.ForEnvironment(environment)),
         .. ToolchainRule.All,
         // Last: any cache its tool tagged, once no specific rule has claimed it.
         new TaggedCacheRule(),

@@ -2,7 +2,8 @@ namespace DiskScout.Rules;
 
 /// <summary>
 /// A package manager's download cache, recognised by the tail of its path so it is found under
-/// every user profile and on every OS (e.g. "AppData/Local/npm-cache" on Windows, "~/.npm" elsewhere).
+/// every user profile and on every OS (e.g. "AppData/Local/npm-cache" on Windows, "~/.npm" elsewhere),
+/// and at the exact folder its environment variable moved it to (npm_config_cache, CARGO_HOME, ...).
 /// Everything in these caches is downloaded again on demand.
 /// </summary>
 public sealed class PackageCacheRule(
@@ -11,21 +12,50 @@ public sealed class PackageCacheRule(
     string action,
     string windowsCommand,
     string unixCommand,
-    string[] pathTails) : ISpaceWasterRule
+    string[] pathTails,
+    Func<IEnvironmentReader, IEnumerable<RelocatedPath>>? locate = null) : ISpaceWasterRule
 {
+    /// <summary>The folders environment variables moved this cache to; empty until <see cref="ForEnvironment"/>.</summary>
+    public IReadOnlyList<RelocatedPath> Relocated { get; private init; } = [];
+
+    /// <summary>This rule, also matching the folders the environment moved the cache to.</summary>
+    public PackageCacheRule ForEnvironment(IEnvironmentReader environment) =>
+        new(category, description, action, windowsCommand, unixCommand, pathTails, locate)
+        {
+            Relocated = locate?.Invoke(environment).Distinct().ToList() ?? [],
+        };
+
     public string Category => category;
 
-    public bool Matches(TreeNode node) => PathTail.EndsWithAny(node.FullPath, pathTails);
+    public bool Matches(TreeNode node) =>
+        PathTail.EndsWithAny(node.FullPath, pathTails) || RelocatedPaths.Contains(Relocated, node.FullPath);
 
-    public string GetDescription(TreeNode node) => description;
+    public string GetDescription(TreeNode node) =>
+        RelocatedPaths.Find(Relocated, node.FullPath) is { } moved
+            ? $"{description} (moved with {moved.Variable})"
+            : description;
 
-    public CleanupSuggestion CreateSuggestion(long totalSize) => new(
-        Category,
-        action,
-        totalSize,
-        OperatingSystem.IsWindows()
-            ? $"Run in PowerShell: {windowsCommand}"
-            : $"Run in terminal: {unixCommand}");
+    public CleanupSuggestion CreateSuggestion(long totalSize)
+    {
+        var command = OperatingSystem.IsWindows() ? windowsCommand : unixCommand;
+        return new(
+            Category,
+            action,
+            totalSize,
+            (OperatingSystem.IsWindows() ? "Run in PowerShell: " : "Run in terminal: ") + command + MovedNote(command));
+    }
+
+    // The tools' own commands (npm cache clean, go clean, ...) follow the variables; commands that
+    // delete ~ paths don't, so name the folders the variables moved the cache to.
+    private string MovedNote(string command)
+    {
+        if (Relocated.Count == 0 || !command.Contains('~')) return "";
+
+        return string.Concat(Relocated.GroupBy(r => r.Variable).Select(g =>
+            $"\n         {g.Key} moved this cache: use {string.Join(", ", g.Select(r => Display(r.Path)))} in place of the ~ paths"));
+    }
+
+    private static string Display(string path) => OperatingSystem.IsWindows() ? path.Replace('/', '\\') : path;
 
     public static IReadOnlyList<PackageCacheRule> All { get; } =
     [
@@ -33,7 +63,8 @@ public sealed class PackageCacheRule(
             "Clear the npm cache",
             "npm cache clean --force",
             "npm cache clean --force",
-            ["npm-cache", ".npm"]),
+            ["npm-cache", ".npm"],
+            env => RelocatedPaths.Of(env, "npm_config_cache", "NPM_CONFIG_CACHE")),
 
         new("pnpm Store", "pnpm package store",
             "Remove packages that no project uses any more from the pnpm store",
@@ -45,54 +76,64 @@ public sealed class PackageCacheRule(
             "Clear the Yarn cache",
             "yarn cache clean",
             "yarn cache clean",
-            ["Yarn/Cache", ".cache/yarn", "Library/Caches/Yarn", ".yarn/berry/cache"]),
+            ["Yarn/Cache", ".cache/yarn", "Library/Caches/Yarn", ".yarn/berry/cache"],
+            env => RelocatedPaths.Of(env, "YARN_CACHE_FOLDER")),
 
         new("pip Cache", "pip download and wheel cache",
             "Clear the pip cache",
             "pip cache purge",
             "pip cache purge",
-            ["pip/Cache", ".cache/pip", "Library/Caches/pip"]),
+            ["pip/Cache", ".cache/pip", "Library/Caches/pip"],
+            env => RelocatedPaths.Of(env, "PIP_CACHE_DIR")),
 
         new("uv Cache", "uv package cache",
             "Clear the uv cache",
             "uv cache clean",
             "uv cache clean",
-            ["uv/cache", ".cache/uv"]),
+            ["uv/cache", ".cache/uv"],
+            env => RelocatedPaths.Of(env, "UV_CACHE_DIR")),
 
         new("Gradle Cache", "Gradle dependency cache and wrapper downloads",
             "Stop the Gradle daemons, then delete the Gradle caches",
             @"gradle --stop; Remove-Item -Recurse -Force ~\.gradle\caches, ~\.gradle\wrapper\dists",
             "gradle --stop && rm -rf ~/.gradle/caches ~/.gradle/wrapper/dists",
-            [".gradle/caches", ".gradle/wrapper/dists"]),
+            [".gradle/caches", ".gradle/wrapper/dists"],
+            env => RelocatedPaths.Under(env, "GRADLE_USER_HOME", "caches", "wrapper/dists")),
 
         new("Maven Repository", "Maven local repository",
             "Delete the local Maven repository (dependencies download again on the next build)",
             @"Remove-Item -Recurse -Force ~\.m2\repository",
             "rm -rf ~/.m2/repository",
-            [".m2/repository"]),
+            [".m2/repository"],
+            env => RelocatedPaths.FromJavaProperty(env, "MAVEN_OPTS", "maven.repo.local")),
 
         new("Go Cache", "Go module and build cache",
             "Clear the Go module and build caches",
             "go clean -modcache -cache",
             "go clean -modcache -cache",
-            ["go/pkg/mod", "go-build"]),
+            ["go/pkg/mod", "go-build"],
+            env => RelocatedPaths.Of(env, "GOMODCACHE", "GOCACHE")
+                .Concat(RelocatedPaths.UnderFirst(env, "GOPATH", "pkg/mod"))),
 
         new("Cargo Cache", "Cargo registry and git checkouts",
             "Delete downloaded crates (they download again on the next build)",
             @"Remove-Item -Recurse -Force ~\.cargo\registry, ~\.cargo\git",
             "rm -rf ~/.cargo/registry ~/.cargo/git",
-            [".cargo/registry", ".cargo/git"]),
+            [".cargo/registry", ".cargo/git"],
+            env => RelocatedPaths.Under(env, "CARGO_HOME", "registry", "git")),
 
         new("Cypress Cache", "Cypress binary cache",
             "Remove Cypress binaries other than the installed version",
             "npx cypress cache prune",
             "npx cypress cache prune",
-            ["Cypress/Cache", ".cache/Cypress", "Library/Caches/Cypress"]),
+            ["Cypress/Cache", ".cache/Cypress", "Library/Caches/Cypress"],
+            env => RelocatedPaths.Of(env, "CYPRESS_CACHE_FOLDER")),
 
         new("Playwright Browsers", "Playwright browser downloads",
             "Remove downloaded Playwright browsers (npx playwright install brings them back)",
             "npx playwright uninstall --all",
             "npx playwright uninstall --all",
-            ["ms-playwright"]),
+            ["ms-playwright"],
+            env => RelocatedPaths.Of(env, "PLAYWRIGHT_BROWSERS_PATH")),
     ];
 }

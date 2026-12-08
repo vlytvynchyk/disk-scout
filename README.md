@@ -322,6 +322,8 @@ After scanning, use the interactive drill-down to explore directories:
 | Crash Dumps | `crash-dumps` | reclaimable | Any `.dmp` file of 100 MB or more (`MEMORY.DMP`, process dumps), minidumps, crash dumps and error reports |
 | Tagged Caches | `tagged-caches` | reclaimable | Any other folder its tool tagged as a cache with a [`CACHEDIR.TAG`](https://bford.info/cachedir/) file (pytest, mypy, ruff, ...), wherever it is |
 
+Package caches are found in their default places, and also where an environment variable moved them: `NUGET_PACKAGES`, `NUGET_HTTP_CACHE_PATH`, `npm_config_cache`, `YARN_CACHE_FOLDER`, `PIP_CACHE_DIR`, `UV_CACHE_DIR`, `GRADLE_USER_HOME` (its `caches` and `wrapper/dists`), `-Dmaven.repo.local` in `MAVEN_OPTS`, `GOMODCACHE`, `GOCACHE`, `GOPATH` (its `pkg/mod`), `CARGO_HOME` (its `registry` and `git`), `CYPRESS_CACHE_FOLDER` and `PLAYWRIGHT_BROWSERS_PATH`. On Windows, a variable saved with `setx` counts even in a terminal opened before it was set. The description of such a cache names the variable, e.g. "npm package cache (moved with npm_config_cache)".
+
 The text report adds up the cleanup suggestions per kind: safe to reclaim, needs review, and shown for context.
 
 Each folder is counted once: when one match contains another (a `__pycache__` inside a `.venv`, nested `node_modules`), only the outer one is reported.
