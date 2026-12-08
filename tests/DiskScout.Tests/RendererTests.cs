@@ -304,4 +304,95 @@ public class RendererTests
 
         Assert.False(_out.ToString().Contains('\x1b'), "ANSI escape code in the output");
     }
+    private static TreeNode CreateDeepTree()
+    {
+        static TreeNode Dir(string path, long own = 0, params TreeNode[] children) => new()
+        {
+            Name = path[(path.LastIndexOf('/') + 1)..], FullPath = path, IsDirectory = true, OwnSize = own, Children = [.. children],
+        };
+
+        var root = Dir("R", 0,
+            Dir("R/Users", 0,
+                Dir("R/Users/me", 0,
+                    Dir("R/Users/me/AppData", 300_000_000),
+                    Dir("R/Users/me/tiny", 10)),
+                new TreeNode { Name = "locked", FullPath = "R/Users/locked", IsDirectory = true, AccessDenied = true }),
+            Dir("R/Windows", 200_000_000));
+        root.ComputeTotals();
+        root.SortBySize();
+        return root;
+    }
+
+    private static string NameColumn(string output, string name) =>
+        output.Split('\n').Single(l => l.TrimEnd().EndsWith(name));
+
+    [Fact]
+    public void RenderTree_OneLevel_ShowsOnlyChildren()
+    {
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
+
+        var output = CaptureConsole(() => renderer.RenderTree(CreateDeepTree()));
+
+        Assert.Contains("Users/", output);
+        Assert.DoesNotContain("me/", output);
+    }
+
+    [Fact]
+    public void RenderTree_ThreeLevels_IndentsEachLevel()
+    {
+        var renderer = new Renderer(new RenderOptions(NoColor: true, Levels: 3), _io);
+
+        var output = CaptureConsole(() => renderer.RenderTree(CreateDeepTree()));
+
+        var users = NameColumn(output, "Users/");
+        var me = NameColumn(output, "me/");
+        var appData = NameColumn(output, "AppData/");
+        Assert.StartsWith("  [ 1]", users); // only level 1 rows have drill-down numbers
+        Assert.StartsWith("      ", me);
+        Assert.Equal(users.IndexOf("Users/") + 2, me.IndexOf("me/"));
+        Assert.Equal(me.IndexOf("me/") + 2, appData.IndexOf("AppData/"));
+        Assert.Contains("100.0%", appData); // percent of its parent
+        Assert.DoesNotContain("tiny/", output); // under --min-size
+    }
+
+    [Fact]
+    public void RenderTree_TwoLevels_StopsAtTheSecondLevel()
+    {
+        var renderer = new Renderer(new RenderOptions(NoColor: true, Levels: 2), _io);
+
+        var output = CaptureConsole(() => renderer.RenderTree(CreateDeepTree()));
+
+        Assert.Contains("me/", output);
+        Assert.DoesNotContain("AppData/", output);
+    }
+
+    [Fact]
+    public void RenderTree_DeeperLevels_NameUnreadableFolders()
+    {
+        var renderer = new Renderer(new RenderOptions(NoColor: true, Levels: 2), _io);
+
+        var output = CaptureConsole(() => renderer.RenderTree(CreateDeepTree()));
+
+        var locked = NameColumn(output, "locked/ (access denied)");
+        Assert.Contains("?", locked);
+        Assert.Equal(NameColumn(output, "me/").IndexOf("me/"), locked.IndexOf("locked/"));
+    }
+
+    [Fact]
+    public void RenderTree_DeeperLevels_ShowAtMostTenRowsAndTheRest()
+    {
+        var children = Enumerable.Range(0, 15)
+            .Select(i => new TreeNode { Name = $"dir{i:00}", FullPath = $"R/big/dir{i:00}", IsDirectory = true, OwnSize = 2_000_000 + i })
+            .ToList();
+        var big = new TreeNode { Name = "big", FullPath = "R/big", IsDirectory = true, Children = children };
+        var root = new TreeNode { Name = "R", FullPath = "R", IsDirectory = true, Children = [big] };
+        root.ComputeTotals();
+        root.SortBySize();
+        var renderer = new Renderer(new RenderOptions(NoColor: true, Levels: 2), _io);
+
+        var output = CaptureConsole(() => renderer.RenderTree(root));
+
+        Assert.Equal(10, output.Split('\n').Count(l => l.Contains("dir") && l.TrimEnd().EndsWith("/")));
+        Assert.Contains("[5 more items]", output);
+    }
 }

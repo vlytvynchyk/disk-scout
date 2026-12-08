@@ -57,11 +57,15 @@ var formatOption = new Option<string>(
     "Output on stdout: text, or json (one JSON document and nothing else; notes go to stderr)")
     .FromAmong("text", "json");
 
+var levelsOption = new Option<int?>(
+    ["--levels", "-l"],
+    "Folder levels to show in the tree (default: 1 for text, 3 for JSON)");
+
 var rootCommand = new RootCommand("Disk Usage Analyzer - Find what's eating your disk space")
 {
     pathOption, depthOption, minSizeOption, topFilesOption,
     suggestOption, noSuggestOption, noInteractiveOption, noColorOption, outputOption, excludeOption,
-    formatOption
+    formatOption, levelsOption
 };
 
 rootCommand.SetHandler(async (context) =>
@@ -77,7 +81,8 @@ rootCommand.SetHandler(async (context) =>
         NoColor: parse.GetValueForOption(noColorOption),
         OutputFile: parse.GetValueForOption(outputOption),
         Exclude: parse.GetValueForOption(excludeOption),
-        Format: parse.GetValueForOption(formatOption) ?? "text");
+        Format: parse.GetValueForOption(formatOption) ?? "text",
+        Levels: parse.GetValueForOption(levelsOption));
 
     // Don't use context.GetCancellationToken(): it swallows every Ctrl+C. See ScanCancellation.
     using var cancellation = new ScanCancellation();

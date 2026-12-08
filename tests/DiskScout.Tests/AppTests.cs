@@ -166,6 +166,44 @@ public class AppTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_LevelsZero_ExitsTwo()
+    {
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, Levels: 0));
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Contains("--levels", _err.ToString());
+    }
+
+    [Theory]
+    [InlineData(null, true)] // JSON defaults to 3 levels
+    [InlineData(1, false)]
+    public async Task Run_FormatJson_LevelsSetsTreeDepth(int? levels, bool hasGrandchildren)
+    {
+        Directory.CreateDirectory(Path.Combine(_tempDir, "sub", "inner"));
+        File.WriteAllBytes(Path.Combine(_tempDir, "sub", "inner", "more.bin"), new byte[2 * 1024 * 1024]);
+
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, Format: "json", Levels: levels));
+
+        Assert.Equal(0, exit);
+        using var doc = System.Text.Json.JsonDocument.Parse(_out.ToString());
+        var sub = doc.RootElement.GetProperty("tree").GetProperty("children")[0];
+        Assert.Equal("sub", sub.GetProperty("name").GetString());
+        Assert.Equal(hasGrandchildren, sub.TryGetProperty("children", out _));
+    }
+
+    [Fact]
+    public async Task Run_Levels_ShowsNestedFoldersInText()
+    {
+        Directory.CreateDirectory(Path.Combine(_tempDir, "sub", "inner"));
+        File.WriteAllBytes(Path.Combine(_tempDir, "sub", "inner", "more.bin"), new byte[2 * 1024 * 1024]);
+
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, NoColor: true, Levels: 2));
+
+        Assert.Equal(0, exit);
+        Assert.Contains("    inner/", _out.ToString());
+    }
+
+    [Fact]
     public void ScanCancellation_StopsOnlyARunningScan()
     {
         using var cancellation = new ScanCancellation();

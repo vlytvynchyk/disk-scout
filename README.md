@@ -58,6 +58,9 @@ diskscout --path C:\projects --exclude node_modules,.git
 diskscout --path C:\ --no-interactive --output report.json
 diskscout --path C:\ --no-interactive --output report.csv
 
+# Show three folder levels at once instead of drilling down
+diskscout --path C:\Users --levels 3 --no-interactive
+
 # Print JSON instead of the text report (for scripts and AI agents)
 diskscout --path C:\ --format json
 ```
@@ -204,6 +207,7 @@ $ diskscout --path C:\
 | `--no-suggest` | | false | Hide space wasters and cleanup suggestions |
 | `--exclude` | `-e` | | Comma-separated directory names to skip |
 | `--output` | `-o` | | Export results to file (.json or .csv) |
+| `--levels` | `-l` | 1 (text), 3 (JSON) | Folder levels shown in the tree. Level 1 lists up to 25 rows; each deeper level lists up to 10 rows under its folder, indented |
 | `--format` | `-f` | text | What goes to stdout: `text`, or `json`. With `json`, stdout holds one JSON document and nothing else, there's no drill-down, and notes go to stderr |
 | `--no-interactive` | | false | Disable interactive drill-down. It is also skipped when the input or output is redirected |
 | `--no-color` | | false | Disable color output. Color is also off when `NO_COLOR` is set or the output is redirected to a file or pipe |

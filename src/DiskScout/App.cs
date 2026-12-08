@@ -11,7 +11,8 @@ public sealed record AppOptions(
     bool NoColor = false,
     string? OutputFile = null,
     string? Exclude = null,
-    string Format = "text");
+    string Format = "text",
+    int? Levels = null);
 
 /// <summary>One run of DiskScout: scan, analyze, print, export, then the interactive drill-down.</summary>
 public static class App
@@ -25,6 +26,8 @@ public static class App
             return UsageError(io, $"--depth must be 0 or more (got {options.Depth}).");
         if (options.TopFiles < 0)
             return UsageError(io, $"--top-files must be 0 or more (got {options.TopFiles}).");
+        if (options.Levels < 1)
+            return UsageError(io, $"--levels must be 1 or more (got {options.Levels}).");
 
         var json = options.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
         if (!json && !options.Format.Equals("text", StringComparison.OrdinalIgnoreCase))
@@ -73,8 +76,8 @@ public static class App
         var interactive = !json && !options.NoInteractive && !io.IsInputRedirected && !io.IsOutputRedirected;
 
         var useColor = ColorPolicy.UseColor(options.NoColor, io);
-        var renderer = new Renderer(new RenderOptions(options.Depth, minSize, NoColor: !useColor), io);
-        var exportOptions = new ExportOptions(MinSize: minSize);
+        var renderer = new Renderer(new RenderOptions(options.Depth, minSize, NoColor: !useColor, Levels: options.Levels ?? 1), io);
+        var exportOptions = new ExportOptions(TreeLevels: options.Levels ?? 3, MinSize: minSize);
 
         // With --format json, stdout carries the JSON document and nothing else; notes go to stderr.
         var notes = json ? io.Err : io.Out;

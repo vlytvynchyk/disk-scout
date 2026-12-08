@@ -1,6 +1,7 @@
 namespace DiskScout;
 
-public record RenderOptions(int Depth = 3, long MinimumSize = 1024 * 1024, bool NoColor = false);
+/// <param name="Levels">Folder levels shown in the tree: 1 lists the folder's children, 2 also their children, and so on.</param>
+public record RenderOptions(int Depth = 3, long MinimumSize = 1024 * 1024, bool NoColor = false, int Levels = 1);
 
 public class Renderer
 {
@@ -128,48 +129,86 @@ public class Renderer
         }
 
         long maxSize = children.Max(c => c.TotalSize);
-        int barWidth = 24;
 
         for (int i = 0; i < children.Count; i++)
         {
             var child = children[i];
-            var pct = node.TotalSize > 0 ? 100.0 * child.TotalSize / node.TotalSize : 0;
-            var filled = maxSize > 0 ? (int)(barWidth * (double)child.TotalSize / maxSize) : 0;
-            if (filled < 1 && child.TotalSize > 0) filled = 1;
-
-            var bar = new string('\u2588', filled) + new string('\u2591', barWidth - filled);
-            var sizeStr = FormatSize(child.TotalSize).PadLeft(10);
-            var pctStr = $"{pct,5:F1}%";
-
-            var nameDisplay = child.Name;
-            if (child.IsDirectory) nameDisplay += "/";
-            if (child.IsSymlink) nameDisplay += " -> (link)";
-            if (child.AccessDenied) nameDisplay += " (access denied)";
-
-            var indexStr = child.IsDirectory && !child.Name.StartsWith("[")
-                ? $"  [{i + 1,2}]"
-                : "      ";
-
-            var coloredBar = Colorize(bar, child.TotalSize);
-            var coloredSize = Colorize(sizeStr, child.TotalSize);
-            var coloredName = child.IsSymlink ? Cyan(nameDisplay)
-                            : child.AccessDenied ? Gray(nameDisplay)
-                            : nameDisplay;
-
-            _io.Out.WriteLine($"{indexStr}  {coloredBar}  {coloredSize}  {pctStr}  {coloredName}");
+            var index = child.IsDirectory && !child.Name.StartsWith("[") ? i + 1 : (int?)null;
+            RenderTreeRow(child, node, maxSize, index, level: 0);
+            if (_options.Levels > 1 && child.IsDirectory)
+                RenderSubtree(child, maxSize, level: 1);
         }
 
-        // Show remainder
-        var shownSize = children.Sum(c => c.TotalSize);
-        var remainderSize = node.TotalSize - shownSize;
-        if (remainderSize > _options.MinimumSize)
-        {
-            _io.Out.WriteLine($"        {new string(' ', barWidth)}  {FormatSize(remainderSize),10}  {"",5}  {Gray($"[{Count(node.Children.Count - children.Count, "more item", "more items")}]")}");
-        }
-
+        RenderRemainder(node, children, level: 0);
         RenderUnreadableChildren(node);
         _io.Out.WriteLine();
     }
+
+    private const int BarWidth = 24;
+    private const int SubLevelItems = 10;
+
+    /// <summary>The rows under a level-1 row with --levels 2 or more: the names are indented, the bars share one scale.</summary>
+    private void RenderSubtree(TreeNode node, long maxSize, int level)
+    {
+        var children = node.Children
+            .Where(c => c.TotalSize >= _options.MinimumSize)
+            .Take(SubLevelItems)
+            .ToList();
+
+        foreach (var child in children)
+        {
+            RenderTreeRow(child, node, maxSize, index: null, level);
+            if (level + 1 < _options.Levels && child.IsDirectory)
+                RenderSubtree(child, maxSize, level + 1);
+        }
+
+        // Folders that couldn't be read have no size, so the filter above hides them.
+        var denied = node.Children.Where(c => c.AccessDenied).ToList();
+        foreach (var child in denied.Take(SubLevelItems))
+            _io.Out.WriteLine($"        {new string(' ', BarWidth)}  {"?",10}  {"",6}  {Indent(level)}{Gray(child.Name + "/ (access denied)")}");
+        if (denied.Count > SubLevelItems)
+            _io.Out.WriteLine($"        {new string(' ', BarWidth)}  {"",10}  {"",6}  {Indent(level)}{Gray($"[{denied.Count - SubLevelItems:N0} more that couldn't be read]")}");
+
+        RenderRemainder(node, children, level);
+    }
+
+    private void RenderTreeRow(TreeNode child, TreeNode parent, long maxSize, int? index, int level)
+    {
+        var pct = parent.TotalSize > 0 ? 100.0 * child.TotalSize / parent.TotalSize : 0;
+        var filled = maxSize > 0 ? (int)(BarWidth * (double)child.TotalSize / maxSize) : 0;
+        if (filled < 1 && child.TotalSize > 0) filled = 1;
+
+        var bar = new string(FullBlock[0], filled) + new string(LightBlock[0], BarWidth - filled);
+        var sizeStr = FormatSize(child.TotalSize).PadLeft(10);
+        var pctStr = $"{pct,5:F1}%";
+
+        var nameDisplay = child.Name;
+        if (child.IsDirectory) nameDisplay += "/";
+        if (child.IsSymlink) nameDisplay += " -> (link)";
+        if (child.AccessDenied) nameDisplay += " (access denied)";
+
+        var indexStr = index is int n ? $"  [{n,2}]" : "      ";
+
+        var coloredBar = Colorize(bar, child.TotalSize);
+        var coloredSize = Colorize(sizeStr, child.TotalSize);
+        var coloredName = child.IsSymlink ? Cyan(nameDisplay)
+                        : child.AccessDenied ? Gray(nameDisplay)
+                        : nameDisplay;
+
+        _io.Out.WriteLine($"{indexStr}  {coloredBar}  {coloredSize}  {pctStr}  {Indent(level)}{coloredName}");
+    }
+
+    /// <summary>The size of the children not listed, as one "[N more items]" row.</summary>
+    private void RenderRemainder(TreeNode node, List<TreeNode> shown, int level)
+    {
+        var remainderSize = node.TotalSize - shown.Sum(c => c.TotalSize);
+        if (remainderSize > _options.MinimumSize)
+        {
+            _io.Out.WriteLine($"        {new string(' ', BarWidth)}  {FormatSize(remainderSize),10}  {"",6}  {Indent(level)}{Gray($"[{Count(node.Children.Count - shown.Count, "more item", "more items")}]")}");
+        }
+    }
+
+    private static string Indent(int level) => new(' ', 2 * level);
 
     /// <summary>
     /// Subfolders that couldn't be read count as 0 B, so the size filter would hide them: name them,
