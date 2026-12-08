@@ -2,7 +2,9 @@ namespace DiskScout;
 
 /// <param name="Levels">Folder levels shown in the tree: 1 lists the folder's children, 2 also their children, and so on.</param>
 /// <param name="NotWrittenSince">Set by --older-than: the wasters list says so and shows each location's last write.</param>
-public record RenderOptions(int Depth = 3, long MinimumSize = 1024 * 1024, bool NoColor = false, int Levels = 1, DateTime? NotWrittenSince = null);
+/// <param name="WastersLimit">Locations listed per space-waster category (--wasters-limit).</param>
+public record RenderOptions(int Depth = 3, long MinimumSize = 1024 * 1024, bool NoColor = false, int Levels = 1,
+    DateTime? NotWrittenSince = null, int WastersLimit = 5);
 
 public class Renderer
 {
@@ -300,15 +302,15 @@ public class Renderer
             var locations = count == 1 ? "location" : "locations";
             _io.Out.WriteLine($"    {Yellow(group.Key)}  ({Colorize(FormatSize(total), total)} total across {count} {locations})");
 
-            foreach (var w in group.OrderByDescending(w => w.Size).Take(5))
+            foreach (var w in group.OrderByDescending(w => w.Size).Take(_options.WastersLimit))
             {
                 var lastWrite = since == null ? ""
                     : w.NewestWrite is DateTime written ? $"  (last write {written.ToLocalTime():yyyy-MM-dd})"
                     : "  (empty)";
                 _io.Out.WriteLine($"      {FormatSize(w.Size),10}  {Gray(w.Path)}{lastWrite}");
             }
-            if (count > 5)
-                _io.Out.WriteLine($"      {Gray($"... and {count - 5} more")}");
+            if (count > _options.WastersLimit)
+                _io.Out.WriteLine($"      {Gray($"... and {count - _options.WastersLimit} more (--wasters-limit all lists them)")}");
             _io.Out.WriteLine();
         }
     }

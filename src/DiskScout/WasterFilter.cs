@@ -8,14 +8,28 @@ namespace DiskScout;
 /// node_modules doesn't turn into a list of its packages.
 /// </summary>
 /// <param name="NotWrittenSince">Keep only locations with no write since this time (UTC), from --older-than.</param>
-public sealed record WasterFilter(DateTime? NotWrittenSince = null)
+/// <param name="Categories">Keep only these rules, by id (nuget-cache) or category name (NuGet Cache), from --category.</param>
+public sealed record WasterFilter(DateTime? NotWrittenSince = null, IReadOnlyCollection<string>? Categories = null)
 {
-    public bool IsEmpty => NotWrittenSince == null;
+    public bool IsEmpty => NotWrittenSince == null && Categories is not { Count: > 0 };
 
-    public bool Includes(TreeNode node) =>
-        NotWrittenSince is not DateTime cutoff
-        || node.NewestWrite is not DateTime written
-        || written < cutoff;
+    public bool Includes(TreeNode node, ISpaceWasterRule rule) =>
+        IncludesRule(rule)
+        && (NotWrittenSince is not DateTime cutoff
+            || node.NewestWrite is not DateTime written
+            || written < cutoff);
+
+    public bool IncludesRule(ISpaceWasterRule rule) =>
+        Categories is not { Count: > 0 } categories
+        || categories.Any(c => Names(c, rule));
+
+    /// <summary>The names in <paramref name="categories"/> that match none of <paramref name="rules"/>.</summary>
+    public static List<string> Unknown(IEnumerable<string> categories, IEnumerable<ISpaceWasterRule> rules) =>
+        categories.Where(c => !rules.Any(r => Names(c, r))).ToList();
+
+    private static bool Names(string name, ISpaceWasterRule rule) =>
+        name.Equals(rule.Id, StringComparison.OrdinalIgnoreCase)
+        || name.Equals(rule.Category, StringComparison.OrdinalIgnoreCase);
 }
 
 public static class AgeParser

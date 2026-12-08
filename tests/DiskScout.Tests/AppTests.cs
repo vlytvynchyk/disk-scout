@@ -229,6 +229,42 @@ public class AppTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_UnknownCategory_ExitsTwoAndListsRuleIds()
+    {
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, Category: "nuget-cache,nuget"));
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        var error = _err.ToString();
+        Assert.Contains("'nuget'", error);
+        Assert.DoesNotContain("'nuget-cache'", error);
+        Assert.Contains("node-modules", error); // the list of valid ids
+        Assert.Equal("", _out.ToString());
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("some")]
+    [InlineData("2.5")]
+    public async Task Run_BadWastersLimit_ExitsTwo(string limit)
+    {
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, WastersLimit: limit));
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Contains("--wasters-limit", _err.ToString());
+    }
+
+    [Fact]
+    public async Task Run_FormatJson_RecordsTheCategories()
+    {
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, Format: "json", Category: "node-modules, docker", WastersLimit: "all"));
+
+        Assert.Equal(0, exit);
+        using var doc = System.Text.Json.JsonDocument.Parse(_out.ToString());
+        var categories = doc.RootElement.GetProperty("scan").GetProperty("categories");
+        Assert.Equal(["node-modules", "docker"], categories.EnumerateArray().Select(c => c.GetString()));
+    }
+
+    [Fact]
     public void ScanCancellation_StopsOnlyARunningScan()
     {
         using var cancellation = new ScanCancellation();

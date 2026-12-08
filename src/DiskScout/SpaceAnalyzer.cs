@@ -135,7 +135,7 @@ public class SpaceAnalyzer
             if (rule.Matches(node))
             {
                 // Claimed either way: what the filter leaves out still hides what is inside it.
-                if (_filter.Includes(node))
+                if (_filter.Includes(node, rule))
                     AddWaster(rule, node);
                 return true;
             }

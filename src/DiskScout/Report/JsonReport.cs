@@ -54,6 +54,9 @@ public sealed record JsonScan
 
     /// <summary>From --older-than: only wasters with no write since this time are listed.</summary>
     public DateTimeOffset? NotWrittenSince { get; init; }
+
+    /// <summary>From --category: only these rules' wasters are listed.</summary>
+    public List<string>? Categories { get; init; }
 }
 
 public sealed record JsonDrive(string Name, string Format, long TotalBytes, long FreeBytes, long UsedBytes);

@@ -67,6 +67,7 @@ public static class Exporter
             Excluded = scan.Settings.Exclude?.ToList() ?? [],
             DirectoriesScanned = scan.DirectoriesScanned,
             NotWrittenSince = Utc(scan.Settings.Filter?.NotWrittenSince),
+            Categories = scan.Settings.Filter?.Categories?.ToList(),
         },
         Drive = scan?.Drive is { } d ? new JsonDrive(d.Name, d.Format, d.TotalBytes, d.FreeBytes, d.UsedBytes) : null,
         Coverage = scan == null ? null : new JsonCoverage

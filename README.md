@@ -64,6 +64,9 @@ diskscout --path C:\Users --levels 3 --no-interactive
 # Only build output, caches and dependencies untouched for 3 months
 diskscout --path D:\repos --older-than 3m --no-interactive
 
+# Every NuGet and npm cache location, not only the five largest
+diskscout --category nuget-cache,npm-cache --wasters-limit all --no-interactive
+
 # Print JSON instead of the text report (for scripts and AI agents)
 diskscout --path C:\ --format json
 ```
@@ -212,6 +215,8 @@ $ diskscout --path C:\
 | `--output` | `-o` | | Export results to file (.json or .csv) |
 | `--levels` | `-l` | 1 (text), 3 (JSON) | Folder levels shown in the tree. Level 1 lists up to 25 rows; each deeper level lists up to 10 rows under its folder, indented |
 | `--older-than` | | | Report only space wasters with no write in this long: `90d`, `12w`, `6m`, `1y`. A location counts as written when any file or folder in it was written, created or renamed |
+| `--category` | `-c` | | Report only these space wasters: comma-separated ids or category names from [Space Wasters Detected](#space-wasters-detected) |
+| `--wasters-limit` | `-w` | 5 | Locations listed per space-waster category in the text report: a number, or `all`. The JSON report always lists all |
 | `--format` | `-f` | text | What goes to stdout: `text`, or `json`. With `json`, stdout holds one JSON document and nothing else, there's no drill-down, and notes go to stderr |
 | `--no-interactive` | | false | Disable interactive drill-down. It is also skipped when the input or output is redirected |
 | `--no-color` | | false | Disable color output. Color is also off when `NO_COLOR` is set or the output is redirected to a file or pipe |
@@ -233,30 +238,32 @@ After scanning, use the interactive drill-down to explore directories:
 
 ## Space Wasters Detected
 
-| Category | What it finds |
-|---|---|
-| node_modules | Node.js dependency folders |
-| .NET Build Output | `bin/` and `obj/` next to .csproj files |
-| Git Repositories | Large `.git` directories (>50MB) |
-| NuGet Cache | `~/.nuget/packages` and the NuGet HTTP cache (`v3-cache`) |
-| npm Cache, pnpm Store, Yarn Cache | JavaScript package caches |
-| pip Cache, uv Cache | Python package caches |
-| Gradle Cache, Maven Repository | `~/.gradle/caches`, `~/.m2/repository` |
-| Go Cache, Cargo Cache | Go module and build caches, Cargo registry |
-| Cypress Cache, Playwright Browsers | Downloaded test-runner binaries and browsers |
-| Python Cache | `__pycache__` directories |
-| Python Virtual Envs | `.venv` and `venv` folders |
-| Rust Build Output | `target/` next to `Cargo.toml` |
-| Browser/App Cache | Chrome, Edge, Firefox caches |
-| Recycle Bin | `$Recycle.Bin` |
-| Temp Files | Windows temp directories |
-| Docker | Docker data directories, including Docker Desktop's `docker_data.vhdx` (the suggestion explains how to compact it) |
-| WSL | WSL virtual disks (`ext4.vhdx`), wherever the distro is installed |
-| Hibernation File | `hiberfil.sys` (suggests `powercfg /h off`) |
-| Windows Upgrade Leftovers | `Windows.old`, `$Windows.~BT`, `$Windows.~WS` |
-| Crash Dumps | `MEMORY.DMP`, minidumps, crash dumps and error reports |
+| Category | Id | What it finds |
+|---|---|---|
+| node_modules | `node-modules` | Node.js dependency folders |
+| .NET Build Output | `dotnet-build-output` | `bin/` and `obj/` next to .csproj files |
+| Git Repositories | `git-repositories` | Large `.git` directories (>50MB) |
+| NuGet Cache | `nuget-cache` | `~/.nuget/packages` and the NuGet HTTP cache (`v3-cache`) |
+| npm Cache, pnpm Store, Yarn Cache | `npm-cache`, `pnpm-store`, `yarn-cache` | JavaScript package caches |
+| pip Cache, uv Cache | `pip-cache`, `uv-cache` | Python package caches |
+| Gradle Cache, Maven Repository | `gradle-cache`, `maven-repository` | `~/.gradle/caches`, `~/.m2/repository` |
+| Go Cache, Cargo Cache | `go-cache`, `cargo-cache` | Go module and build caches, Cargo registry |
+| Cypress Cache, Playwright Browsers | `cypress-cache`, `playwright-browsers` | Downloaded test-runner binaries and browsers |
+| Python Cache | `python-cache` | `__pycache__` directories |
+| Python Virtual Envs | `python-virtual-envs` | `.venv` and `venv` folders |
+| Rust Build Output | `rust-build-output` | `target/` next to `Cargo.toml` |
+| Browser/App Cache | `browser-app-cache` | Chrome, Edge, Firefox caches |
+| Recycle Bin | `recycle-bin` | `$Recycle.Bin` |
+| Temp Files | `temp-files` | Windows temp directories |
+| Docker | `docker` | Docker data directories, including Docker Desktop's `docker_data.vhdx` (the suggestion explains how to compact it) |
+| WSL | `wsl` | WSL virtual disks (`ext4.vhdx`), wherever the distro is installed |
+| Hibernation File | `hibernation-file` | `hiberfil.sys` (suggests `powercfg /h off`) |
+| Windows Upgrade Leftovers | `windows-upgrade-leftovers` | `Windows.old`, `$Windows.~BT`, `$Windows.~WS` |
+| Crash Dumps | `crash-dumps` | `MEMORY.DMP`, minidumps, crash dumps and error reports |
 
 Each folder is counted once: when one match contains another (a `__pycache__` inside a `.venv`, nested `node_modules`), only the outer one is reported.
+
+`--category` takes the ids (or the category names) to report only some of these. It filters the list; it doesn't change which category a folder belongs to, so `--category python-cache` doesn't list a `__pycache__` inside a `.venv`.
 
 ## Build from source
 

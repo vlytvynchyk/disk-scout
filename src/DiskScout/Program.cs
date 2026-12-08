@@ -65,11 +65,19 @@ var olderThanOption = new Option<string?>(
     ["--older-than"],
     "Report only space wasters with no write in this long: 90d, 12w, 6m, 1y");
 
+var categoryOption = new Option<string?>(
+    ["--category", "-c"],
+    "Report only these space wasters: comma-separated rule ids or category names (e.g. nuget-cache,node-modules)");
+
+var wastersLimitOption = new Option<string?>(
+    ["--wasters-limit", "-w"],
+    "Locations listed per space-waster category in the text report: a number, or all (default: 5; JSON lists all)");
+
 var rootCommand = new RootCommand("Disk Usage Analyzer - Find what's eating your disk space")
 {
     pathOption, depthOption, minSizeOption, topFilesOption,
     suggestOption, noSuggestOption, noInteractiveOption, noColorOption, outputOption, excludeOption,
-    formatOption, levelsOption, olderThanOption
+    formatOption, levelsOption, olderThanOption, categoryOption, wastersLimitOption
 };
 
 rootCommand.SetHandler(async (context) =>
@@ -87,7 +95,9 @@ rootCommand.SetHandler(async (context) =>
         Exclude: parse.GetValueForOption(excludeOption),
         Format: parse.GetValueForOption(formatOption) ?? "text",
         Levels: parse.GetValueForOption(levelsOption),
-        OlderThan: parse.GetValueForOption(olderThanOption));
+        OlderThan: parse.GetValueForOption(olderThanOption),
+        Category: parse.GetValueForOption(categoryOption),
+        WastersLimit: parse.GetValueForOption(wastersLimitOption));
 
     // Don't use context.GetCancellationToken(): it swallows every Ctrl+C. See ScanCancellation.
     using var cancellation = new ScanCancellation();

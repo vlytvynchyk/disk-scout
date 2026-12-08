@@ -13,7 +13,9 @@ public sealed record AppOptions(
     string? Exclude = null,
     string Format = "text",
     int? Levels = null,
-    string? OlderThan = null);
+    string? OlderThan = null,
+    string? Category = null,
+    string? WastersLimit = null);
 
 /// <summary>One run of DiskScout: scan, analyze, print, export, then the interactive drill-down.</summary>
 public static class App
@@ -35,6 +37,22 @@ public static class App
             if (!AgeParser.TryParseCutoff(options.OlderThan, DateTime.UtcNow, out var cutoff))
                 return UsageError(io, $"--older-than '{options.OlderThan}' is not an age. Use a whole number and a unit: 90d, 12w, 6m, 1y.");
             notWrittenSince = cutoff;
+        }
+        var categories = SplitList(options.Category);
+        if (categories != null)
+        {
+            var unknown = WasterFilter.Unknown(categories, SpaceAnalyzer.DefaultRules);
+            if (unknown.Count > 0)
+                return UsageError(io, $"--category: no rule is called {string.Join(", ", unknown.Select(u => $"'{u}'"))}. " +
+                    $"Use a rule id: {string.Join(", ", SpaceAnalyzer.DefaultRules.Select(r => r.Id).Distinct())}.");
+        }
+        var wastersLimit = 5;
+        if (options.WastersLimit != null)
+        {
+            if (options.WastersLimit.Equals("all", StringComparison.OrdinalIgnoreCase))
+                wastersLimit = int.MaxValue;
+            else if (!int.TryParse(options.WastersLimit, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out wastersLimit))
+                return UsageError(io, $"--wasters-limit must be a number of 0 or more, or 'all' (got '{options.WastersLimit}').");
         }
 
         var json = options.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
@@ -73,10 +91,8 @@ public static class App
                 scanPaths.AddRange(Scanner.GetFixedDrives());
         }
 
-        var exclude = string.IsNullOrEmpty(options.Exclude)
-            ? null
-            : options.Exclude.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var settings = new ScanSettings(options.Depth, exclude, options.TopFiles, new WasterFilter(notWrittenSince));
+        var exclude = SplitList(options.Exclude);
+        var settings = new ScanSettings(options.Depth, exclude, options.TopFiles, new WasterFilter(notWrittenSince, categories));
 
         // The drill-down needs a person at a terminal: with stdin or stdout redirected (a script,
         // an agent, a pipe) it would only print a prompt that nobody answers.
@@ -84,7 +100,7 @@ public static class App
         var interactive = !json && !options.NoInteractive && !io.IsInputRedirected && !io.IsOutputRedirected;
 
         var useColor = ColorPolicy.UseColor(options.NoColor, io);
-        var renderer = new Renderer(new RenderOptions(options.Depth, minSize, NoColor: !useColor, Levels: options.Levels ?? 1, NotWrittenSince: notWrittenSince), io);
+        var renderer = new Renderer(new RenderOptions(options.Depth, minSize, NoColor: !useColor, Levels: options.Levels ?? 1, NotWrittenSince: notWrittenSince, WastersLimit: wastersLimit), io);
         var exportOptions = new ExportOptions(TreeLevels: options.Levels ?? 3, MinSize: minSize);
 
         // With --format json, stdout carries the JSON document and nothing else; notes go to stderr.
@@ -190,6 +206,13 @@ public static class App
             output.Write(']');
         }
         output.WriteLine();
+    }
+
+    /// <summary>A comma-separated option value as a list; null when it names nothing.</summary>
+    private static string[]? SplitList(string? value)
+    {
+        var items = value?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return items is { Length: > 0 } ? items : null;
     }
 
     private static int UsageError(ConsoleIO io, string message)
