@@ -104,18 +104,26 @@ public class SpaceAnalyzer
         // Outermost match wins: once a directory is reported as a waster, nothing inside it is
         // checked again (__pycache__ inside a .venv, nested node_modules, a vhdx inside the Docker
         // folder), so the same bytes never count twice. Large files are still tracked.
-        claimed = claimed || CheckRules(node, _directoryRules);
+        // The matching rule can carve children out (IsCarvedOut): they stay unclaimed, are checked
+        // on their own, and their size is not part of the match.
+        HashSet<TreeNode>? carvedOut = null;
+        if (!claimed && FindRule(node, _directoryRules) is { } rule)
+        {
+            claimed = true;
+            carvedOut = node.Children.Where(rule.IsCarvedOut).ToHashSet(); // TreeNode compares by reference
+            ReportMatch(rule, node, carvedOut);
+        }
 
         foreach (var child in node.Children)
         {
             if (!child.IsDirectory)
-                VisitFile(child, claimed);
+                VisitFile(child, claimed && carvedOut?.Contains(child) != true);
         }
 
         foreach (var child in node.Children)
         {
             if (child.IsDirectory)
-                WalkTree(child, claimed);
+                WalkTree(child, claimed && carvedOut?.Contains(child) != true);
         }
     }
 
@@ -123,39 +131,54 @@ public class SpaceAnalyzer
     {
         TrackLargeFile(file);
 
-        if (!claimed)
-            CheckRules(file, _fileRules);
+        if (!claimed && FindRule(file, _fileRules) is { } rule)
+            ReportMatch(rule, file, carvedOut: null);
     }
 
-    /// <summary>Reports the node under the first matching rule (one category per node).</summary>
-    private bool CheckRules(TreeNode node, ISpaceWasterRule[] rules)
+    /// <summary>The first rule that matches (one category per node).</summary>
+    private static ISpaceWasterRule? FindRule(TreeNode node, ISpaceWasterRule[] rules)
     {
         foreach (var rule in rules)
         {
             if (rule.Matches(node))
-            {
-                // Claimed either way: what the filter leaves out still hides what is inside it.
-                if (_filter.Includes(node, rule))
-                    AddWaster(rule, node);
-                return true;
-            }
+                return rule;
         }
-        return false;
+        return null;
     }
 
-    private void AddWaster(ISpaceWasterRule rule, TreeNode node)
+    /// <summary>
+    /// Reports a match, less its carved-out children, unless the filter leaves it out. The node is
+    /// claimed either way: what the filter leaves out still hides what is inside it.
+    /// </summary>
+    private void ReportMatch(ISpaceWasterRule rule, TreeNode node, HashSet<TreeNode>? carvedOut)
     {
-        _wasters.Add(new SpaceWaster(rule.Category, node.FullPath, node.TotalSize, rule.GetDescription(node))
+        var size = node.TotalSize;
+        var newestWrite = node.NewestWrite;
+
+        if (carvedOut is { Count: > 0 })
+        {
+            size -= carvedOut.Where(c => !c.IsSymlink).Sum(c => c.TotalSize);
+            newestWrite = node.OwnNewestWrite;
+            foreach (var child in node.Children)
+            {
+                if (child.IsSymlink || carvedOut.Contains(child)) continue;
+                if (child.NewestWrite is DateTime written && (newestWrite == null || written > newestWrite))
+                    newestWrite = written;
+            }
+
+            if (size <= 0) return; // nothing left once the carve-outs are taken away
+        }
+
+        if (!_filter.Includes(rule, newestWrite)) return;
+
+        _wasters.Add(new SpaceWaster(rule.Category, node.FullPath, size, rule.GetDescription(node))
         {
             RuleId = rule.Id,
             Kind = rule.Kind,
-            NewestWrite = node.NewestWrite,
+            NewestWrite = newestWrite,
         });
 
-        if (_categoryTotals.TryGetValue(rule.Category, out var existing))
-            _categoryTotals[rule.Category] = existing + node.TotalSize;
-        else
-            _categoryTotals[rule.Category] = node.TotalSize;
+        _categoryTotals[rule.Category] = _categoryTotals.GetValueOrDefault(rule.Category) + size;
     }
 
     private void TrackLargeFile(TreeNode node)

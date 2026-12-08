@@ -13,10 +13,11 @@ public sealed record WasterFilter(DateTime? NotWrittenSince = null, IReadOnlyCol
 {
     public bool IsEmpty => NotWrittenSince == null && Categories is not { Count: > 0 };
 
-    public bool Includes(TreeNode node, ISpaceWasterRule rule) =>
+    /// <param name="newestWrite">The location's newest write: <see cref="TreeNode.NewestWrite"/>, less what the rule carves out.</param>
+    public bool Includes(ISpaceWasterRule rule, DateTime? newestWrite) =>
         IncludesRule(rule)
         && (NotWrittenSince is not DateTime cutoff
-            || node.NewestWrite is not DateTime written
+            || newestWrite is not DateTime written
             || written < cutoff);
 
     public bool IncludesRule(ISpaceWasterRule rule) =>

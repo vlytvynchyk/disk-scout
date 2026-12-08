@@ -39,6 +39,12 @@ public interface ISpaceWasterRule
     RuleTarget Target => RuleTarget.Directory;
 
     bool Matches(TreeNode node);
+
+    /// <summary>
+    /// A child of a matched folder that is not part of the match: it is left out of the waster's
+    /// size and checked on its own (Temp holds folders that apps keep there on purpose).
+    /// </summary>
+    bool IsCarvedOut(TreeNode child) => false;
     string GetDescription(TreeNode node);
     CleanupSuggestion CreateSuggestion(long totalSize);
 }
