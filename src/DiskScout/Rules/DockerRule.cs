@@ -27,15 +27,19 @@ public class DockerRule : ISpaceWasterRule
 
     public string GetDescription(TreeNode node) => node.IsDirectory ? "Docker data" : "Docker Desktop's virtual disk";
 
-    // On Windows, Docker Desktop keeps everything in a WSL virtual disk that never shrinks by
-    // itself: pruning frees space inside docker_data.vhdx, but only compacting returns it to the drive.
+    // On Windows, Docker Desktop keeps everything in a WSL virtual disk: pruning frees space inside
+    // docker_data.vhdx, but only compacting returns it to the drive. Since 4.34, Docker Desktop
+    // compacts the disk itself when you quit it, if it can return 16 GB or more (on the current,
+    // single-distro layout); diskpart is the fallback.
     public CleanupSuggestion CreateSuggestion(long totalSize) => OperatingSystem.IsWindows()
         ? new(
             Category,
-            "Remove unused Docker data, then compact Docker's virtual disk (pruning alone does not shrink docker_data.vhdx)",
+            "Remove unused Docker data, then let Docker Desktop compact its virtual disk (pruning alone does not shrink docker_data.vhdx)",
             totalSize,
-            "Run in PowerShell: docker system prune -a\n" +
-            "         Then quit Docker Desktop and, in PowerShell as Administrator:\n" +
+            "Run in PowerShell: docker system df   (what is unused)\n" +
+            "         docker system prune -a\n" +
+            "         Then quit Docker Desktop: since 4.34 it compacts docker_data.vhdx when it quits, if it can return 16 GB or more. Scan again to check.\n" +
+            "         If the disk didn't shrink, keep Docker Desktop closed and, in PowerShell as Administrator:\n" +
             "         wsl --shutdown\n" +
             "         diskpart\n" +
             $"           select vdisk file=\"{DockerDiskPath()}\"\n" +
@@ -46,7 +50,8 @@ public class DockerRule : ISpaceWasterRule
             Category,
             "Remove unused Docker images and containers",
             totalSize,
-            "Run in terminal: docker system prune -a");
+            "Run in terminal: docker system df   (what is unused)\n" +
+            "         docker system prune -a");
 
     private static string DockerDiskPath()
     {

@@ -685,6 +685,22 @@ public class SpaceAnalyzerTests
         Assert.Empty(result.SpaceWasters);
     }
 
+    [Fact]
+    public void Docker_Suggestion_PrunesThenLetsDockerDesktopCompact()
+    {
+        var command = new Rules.DockerRule().CreateSuggestion(10 * GB).Command;
+
+        var df = command.IndexOf("docker system df");
+        var prune = command.IndexOf("docker system prune -a");
+        Assert.True(df >= 0 && prune > df, "docker system df, then prune");
+        if (OperatingSystem.IsWindows())
+        {
+            var quit = command.IndexOf("quit Docker Desktop: since 4.34");
+            var compact = command.IndexOf("compact vdisk");
+            Assert.True(quit > prune && compact > quit, "quit (Docker Desktop compacts), and diskpart only as the fallback");
+        }
+    }
+
     private static TreeNode FileNode(string fullPath, long size) => new()
     {
         Name = NameOf(fullPath),

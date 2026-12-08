@@ -184,10 +184,12 @@ $ diskscout --path C:\
 
     Safe to reclaim: 70.80 GB  |  Needs review: 25.60 GB  |  Shown for context: 128.93 GB
 
-    1. (for context) Remove unused Docker data, then compact Docker's virtual disk (pruning alone does not shrink docker_data.vhdx)
+    1. (for context) Remove unused Docker data, then let Docker Desktop compact its virtual disk (pruning alone does not shrink docker_data.vhdx)
        Size: 128.93 GB
-       Command: Run in PowerShell: docker system prune -a
-         Then quit Docker Desktop and, in PowerShell as Administrator:
+       Command: Run in PowerShell: docker system df   (what is unused)
+         docker system prune -a
+         Then quit Docker Desktop: since 4.34 it compacts docker_data.vhdx when it quits, if it can return 16 GB or more. Scan again to check.
+         If the disk didn't shrink, keep Docker Desktop closed and, in PowerShell as Administrator:
          wsl --shutdown
          diskpart
            select vdisk file="C:\Users\you\AppData\Local\Docker\wsl\disk\docker_data.vhdx"
