@@ -63,6 +63,7 @@ public class SpaceAnalyzer
         new PythonCacheRule(),
         new PythonVenvRule(),
         new RustBuildOutputRule(),
+        .. ProjectBuildOutputRule.All,
         new BrowserCacheRule(),
         new RecycleBinRule(),
         new TempFilesRule(),

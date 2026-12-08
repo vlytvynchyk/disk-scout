@@ -299,6 +299,9 @@ After scanning, use the interactive drill-down to explore directories:
 | Python Cache | `python-cache` | reclaimable | `__pycache__` directories |
 | Python Virtual Envs | `python-virtual-envs` | review | Any folder with `pyvenv.cfg` (venv, virtualenv, uv and Poetry write one), whatever its name, and tox's `.tox` |
 | Rust Build Output | `rust-build-output` | reclaimable | `target/` next to `Cargo.toml` |
+| JavaScript Build Caches | `javascript-build-caches` | reclaimable | `.next/` and `.turbo/` next to `package.json`, and `.nx/cache/` and `.angular/cache/` in a folder with `package.json` |
+| Gradle Build Output | `gradle-build-output` | reclaimable | `build/` next to `build.gradle` or `build.gradle.kts` |
+| Hugo Generated Resources | `hugo-generated-resources` | reclaimable | Hugo's `resources/_gen/` |
 | Browser/App Cache | `browser-app-cache` | reclaimable | Chrome, Edge, Firefox caches |
 | Recycle Bin | `recycle-bin` | review | `$Recycle.Bin` |
 | Temp Files | `temp-files` | reclaimable | Windows temp directories |

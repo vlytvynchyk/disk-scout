@@ -478,6 +478,49 @@ public class SpaceAnalyzerTests
         Assert.Equal(["Rust Build Output", "uv Cache"], result.SpaceWasters.Select(w => w.Category).Order());
     }
 
+    [Theory]
+    [InlineData("/web/app", FolderMarkers.PackageJson, "/web/app/.next", "JavaScript Build Caches")]
+    [InlineData("/web/app", FolderMarkers.PackageJson, "/web/app/.turbo", "JavaScript Build Caches")]
+    [InlineData("/java/svc", FolderMarkers.GradleBuild, "/java/svc/build", "Gradle Build Output")]
+    public void Analyze_DetectsBuildOutputNextToItsProjectFile(string project, FolderMarkers marker, string path, string category)
+    {
+        var result = AnalyzeTree(DirNode("/r", Tagged(DirNode(project, SizedDir(path, 90_000_000)), marker)));
+
+        Assert.Equal(category, Assert.Single(result.SpaceWasters).Category);
+    }
+
+    [Theory]
+    [InlineData(".nx")]
+    [InlineData(".angular")]
+    public void Analyze_DetectsNxAndAngularCaches(string tool)
+    {
+        var result = AnalyzeTree(DirNode("/r",
+            Tagged(DirNode("/web/app", DirNode($"/web/app/{tool}", SizedDir($"/web/app/{tool}/cache", 90_000_000))), FolderMarkers.PackageJson)));
+
+        var waster = Assert.Single(result.SpaceWasters);
+        Assert.Equal("JavaScript Build Caches", waster.Category);
+        Assert.Equal($"/web/app/{tool}/cache", waster.Path);
+    }
+
+    [Theory]
+    [InlineData("/docs", FolderMarkers.PackageJson, "build")] // no build.gradle next to it (a Sphinx or CMake build/)
+    [InlineData("/notes", FolderMarkers.None, ".next")] // no package.json next to it
+    [InlineData("/web/app", FolderMarkers.PackageJson, "cache")] // a cache folder that isn't .nx's or .angular's
+    public void Analyze_BuildOutputLookalikes_DontMatch(string parent, FolderMarkers markers, string name)
+    {
+        var result = AnalyzeTree(DirNode("/r", Tagged(DirNode(parent, SizedDir($"{parent}/{name}", 90_000_000)), markers)));
+
+        Assert.Empty(result.SpaceWasters);
+    }
+
+    [Fact]
+    public void Analyze_DetectsHugoGeneratedResources()
+    {
+        var result = AnalyzeTree(DirNode("/site", DirNode("/site/resources", SizedDir("/site/resources/_gen", 90_000_000))));
+
+        Assert.Equal("Hugo Generated Resources", Assert.Single(result.SpaceWasters).Category);
+    }
+
     private static TreeNode FileNode(string fullPath, long size) => new()
     {
         Name = NameOf(fullPath),
