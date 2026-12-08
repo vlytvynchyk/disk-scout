@@ -1,21 +1,47 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DiskScout.Report;
 
 namespace DiskScout;
 
 public enum ExportFormat { None, Json, Csv }
 
+/// <param name="TreeLevels">Folder levels below the scanned folder in the JSON tree.</param>
+/// <param name="MinSize">Smaller children are added up into their parent's otherSize instead of listed.</param>
+public sealed record ExportOptions(int TreeLevels = 3, long MinSize = 1024 * 1024);
+
 public static class Exporter
 {
-    public static void Export(ExportFormat format, TextWriter writer, ScanReport report) =>
-        Export(format, writer, report.Root, report.Analysis);
+    /// <summary>The settings the JSON report is written with; use them to read one back.</summary>
+    public static JsonSerializerOptions JsonOptions { get; } = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
 
+    public static void Export(ExportFormat format, TextWriter writer, ScanReport report, ExportOptions? options = null)
+    {
+        switch (format)
+        {
+            case ExportFormat.Json:
+                writer.Write(JsonSerializer.Serialize(BuildJson(report, options ?? new()), JsonOptions));
+                break;
+            case ExportFormat.Csv:
+                ExportCsv(writer, report.Root, report.Analysis);
+                break;
+        }
+    }
+
+    /// <summary>Exports a tree without the scan details (no scan, drive or coverage sections).</summary>
     public static void Export(ExportFormat format, TextWriter writer, TreeNode root, AnalysisResult analysis)
     {
         switch (format)
         {
             case ExportFormat.Json:
-                ExportJson(writer, root, analysis);
+                writer.Write(JsonSerializer.Serialize(BuildJson(root, analysis, scan: null, new()), JsonOptions));
                 break;
             case ExportFormat.Csv:
                 ExportCsv(writer, root, analysis);
@@ -23,54 +49,128 @@ public static class Exporter
         }
     }
 
-    private static void ExportJson(TextWriter writer, TreeNode root, AnalysisResult analysis)
+    public static JsonReport BuildJson(ScanReport report, ExportOptions options) =>
+        BuildJson(report.Root, report.Analysis, report, options);
+
+    private static JsonReport BuildJson(TreeNode root, AnalysisResult analysis, ScanReport? scan, ExportOptions options) => new()
     {
-        var report = new JsonReport
+        SchemaVersion = JsonReport.CurrentSchemaVersion,
+        Tool = new JsonTool("diskscout", ToolVersion),
+        Scan = scan == null ? null : new JsonScan
         {
-            Path = root.FullPath,
-            TotalSize = root.TotalSize,
-            FileCount = root.FileCount,
-            DirectoryCount = root.DirectoryCount,
-            TopDirectories = root.Children
-                .Where(c => c.IsDirectory)
-                .Take(50)
-                .Select(c => new JsonEntry { Path = c.FullPath, Size = c.TotalSize })
-                .ToList(),
-            LargestFiles = analysis.LargestFiles
-                .Select(f => new JsonEntry { Path = f.Path, Size = f.Size })
-                .ToList(),
-            FileTypes = analysis.FileTypeDistribution
-                .Take(30)
-                .Select(kv => new JsonFileType { Extension = kv.Key, Size = kv.Value })
-                .ToList(),
-            SpaceWasters = analysis.SpaceWasters
-                .Select(w => new JsonSpaceWaster
-                {
-                    Category = w.Category,
-                    Path = w.Path,
-                    Size = w.Size
-                })
-                .ToList(),
-            Suggestions = analysis.Suggestions
-                .Select(s => new JsonSuggestion
-                {
-                    Category = s.Category,
-                    Action = s.Action,
-                    PotentialSavings = s.PotentialSavings,
-                    Command = s.Command
-                })
-                .ToList()
-        };
-
-        var options = new JsonSerializerOptions
+            Path = scan.Path,
+            StartedAt = scan.StartedAt,
+            DurationMs = (long)scan.Duration.TotalMilliseconds,
+            Complete = scan.Complete,
+            Elevated = scan.Coverage.Elevated,
+            Depth = scan.Settings.Depth,
+            Excluded = scan.Settings.Exclude?.ToList() ?? [],
+            DirectoriesScanned = scan.DirectoriesScanned,
+        },
+        Drive = scan?.Drive is { } d ? new JsonDrive(d.Name, d.Format, d.TotalBytes, d.FreeBytes, d.UsedBytes) : null,
+        Coverage = scan == null ? null : new JsonCoverage
         {
-            WriteIndented = true,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-        };
+            ScannedBytes = scan.Coverage.ScannedBytes,
+            UsedBytes = scan.Coverage.UsedBytes,
+            UnaccountedBytes = scan.Coverage.UnaccountedBytes,
+            CloudOnlyBytes = scan.Coverage.CloudOnlyBytes,
+            SharesBlocks = scan.Coverage.SharesBlocks,
+            UnreadableCount = scan.Coverage.UnreadableFolders.Count,
+            Unreadable = [.. scan.Coverage.UnreadableFolders],
+        },
+        Path = root.FullPath,
+        TotalSize = root.TotalSize,
+        FileCount = root.FileCount,
+        DirectoryCount = root.DirectoryCount,
+        Tree = ToJsonTree(root, options.TreeLevels, options.MinSize),
+        TopDirectories = root.Children
+            .Where(c => c.IsDirectory)
+            .Take(50)
+            .Select(c => new JsonEntry { Path = c.FullPath, Size = c.TotalSize })
+            .ToList(),
+        LargestFiles = analysis.LargestFiles
+            .Select(f => new JsonEntry { Path = f.Path, Size = f.Size })
+            .ToList(),
+        FileTypes = analysis.FileTypeDistribution
+            .Take(30)
+            .Select(kv => new JsonFileType { Extension = kv.Key, Size = kv.Value })
+            .ToList(),
+        SpaceWasters = analysis.SpaceWasters
+            .Select(w => new JsonSpaceWaster
+            {
+                Category = w.Category,
+                RuleId = w.RuleId,
+                Kind = w.Kind,
+                Path = w.Path,
+                Size = w.Size,
+                Description = w.Description,
+            })
+            .ToList(),
+        Suggestions = analysis.Suggestions
+            .Select(s => new JsonSuggestion
+            {
+                Category = s.Category,
+                RuleId = s.RuleId,
+                Kind = s.Kind,
+                Action = s.Action,
+                PotentialSavings = s.PotentialSavings,
+                Command = s.Command,
+                RequiresAdmin = s.RequiresAdmin,
+            })
+            .ToList(),
+    };
 
-        writer.Write(JsonSerializer.Serialize(report, options));
+    /// <summary>
+    /// The node and, while <paramref name="levels"/> lasts, its children of at least
+    /// <paramref name="minSize"/> (unreadable folders always, since their size is unknown). The rest
+    /// is summed into otherSize/otherCount. At the last level, children are left out.
+    /// </summary>
+    public static JsonTreeNode ToJsonTree(TreeNode node, int levels, long minSize)
+    {
+        List<JsonTreeNode>? children = null;
+        long otherSize = 0;
+        int otherCount = 0;
+
+        if (node.IsDirectory && levels > 0 && node.Children.Count > 0)
+        {
+            children = [];
+            long listed = 0;
+            foreach (var child in node.Children)
+            {
+                if (child.TotalSize >= minSize || child.AccessDenied)
+                {
+                    children.Add(ToJsonTree(child, levels - 1, minSize));
+                    listed += child.TotalSize;
+                }
+                else
+                {
+                    otherCount++;
+                }
+            }
+            otherSize = node.TotalSize - listed;
+        }
+
+        return new JsonTreeNode
+        {
+            Name = node.Name,
+            Path = node.FullPath,
+            Size = node.TotalSize,
+            File = !node.IsDirectory,
+            Files = node.IsDirectory ? node.FileCount : 0,
+            Dirs = node.DirectoryCount,
+            Denied = node.AccessDenied,
+            Link = node.IsSymlink,
+            Truncated = node.Truncated,
+            OtherSize = otherSize,
+            OtherCount = otherCount,
+            Children = children,
+        };
     }
+
+    private static string ToolVersion { get; } =
+        typeof(Exporter).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        ?? typeof(Exporter).Assembly.GetName().Version?.ToString()
+        ?? "unknown";
 
     private static void ExportCsv(TextWriter writer, TreeNode root, AnalysisResult analysis)
     {
@@ -98,45 +198,4 @@ public static class Exporter
             return $"\"{value.Replace("\"", "\"\"")}\"";
         return value;
     }
-}
-
-// JSON DTOs
-file record JsonReport
-{
-    public string Path { get; init; } = "";
-    public long TotalSize { get; init; }
-    public int FileCount { get; init; }
-    public int DirectoryCount { get; init; }
-    public List<JsonEntry> TopDirectories { get; init; } = [];
-    public List<JsonEntry> LargestFiles { get; init; } = [];
-    public List<JsonFileType> FileTypes { get; init; } = [];
-    public List<JsonSpaceWaster> SpaceWasters { get; init; } = [];
-    public List<JsonSuggestion> Suggestions { get; init; } = [];
-}
-
-file record JsonEntry
-{
-    public string Path { get; init; } = "";
-    public long Size { get; init; }
-}
-
-file record JsonFileType
-{
-    public string Extension { get; init; } = "";
-    public long Size { get; init; }
-}
-
-file record JsonSpaceWaster
-{
-    public string Category { get; init; } = "";
-    public string Path { get; init; } = "";
-    public long Size { get; init; }
-}
-
-file record JsonSuggestion
-{
-    public string Category { get; init; } = "";
-    public string Action { get; init; } = "";
-    public long PotentialSavings { get; init; }
-    public string Command { get; init; } = "";
 }

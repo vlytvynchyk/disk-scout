@@ -74,6 +74,7 @@ public static class App
 
         var useColor = ColorPolicy.UseColor(options.NoColor, io);
         var renderer = new Renderer(new RenderOptions(options.Depth, minSize, NoColor: !useColor), io);
+        var exportOptions = new ExportOptions(MinSize: minSize);
 
         // With --format json, stdout carries the JSON document and nothing else; notes go to stderr.
         var notes = json ? io.Err : io.Out;
@@ -123,7 +124,7 @@ public static class App
             if (exportFormat != ExportFormat.None && !string.IsNullOrEmpty(options.OutputFile))
             {
                 using (var writer = new StreamWriter(options.OutputFile))
-                    Exporter.Export(exportFormat, writer, report);
+                    Exporter.Export(exportFormat, writer, report, exportOptions);
                 notes.WriteLine($"  Results exported to {options.OutputFile}");
             }
 
@@ -135,7 +136,7 @@ public static class App
         }
 
         if (json)
-            WriteJson(io.Out, reports);
+            WriteJson(io.Out, reports, exportOptions);
 
         return ExitCodes.Success;
     }
@@ -161,11 +162,11 @@ public static class App
     }
 
     /// <summary>One document for one scan; a JSON array when several drives were scanned.</summary>
-    private static void WriteJson(TextWriter output, List<ScanReport> reports)
+    private static void WriteJson(TextWriter output, List<ScanReport> reports, ExportOptions exportOptions)
     {
         if (reports.Count == 1)
         {
-            Exporter.Export(ExportFormat.Json, output, reports[0]);
+            Exporter.Export(ExportFormat.Json, output, reports[0], exportOptions);
         }
         else
         {
@@ -173,7 +174,7 @@ public static class App
             for (int i = 0; i < reports.Count; i++)
             {
                 if (i > 0) output.Write(',');
-                Exporter.Export(ExportFormat.Json, output, reports[i]);
+                Exporter.Export(ExportFormat.Json, output, reports[i], exportOptions);
             }
             output.Write(']');
         }

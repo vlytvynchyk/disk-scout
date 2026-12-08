@@ -13,9 +13,27 @@ public enum RuleTarget
     File = 2,
 }
 
+/// <summary>What deleting a waster's files would mean, so that adding up sizes means something.</summary>
+public enum WasterKind
+{
+    /// <summary>Safe to delete: it downloads or rebuilds on demand.</summary>
+    Reclaimable,
+
+    /// <summary>Frees space, but loses something that may matter: decide location by location.</summary>
+    Review,
+
+    /// <summary>Shown for context; deleting it is not how to get the space back.</summary>
+    Info,
+}
+
 public interface ISpaceWasterRule
 {
     string Category { get; }
+
+    /// <summary>A stable identifier for scripts and filters: the category in lower case with dashes.</summary>
+    string Id => RuleIds.FromCategory(Category);
+
+    WasterKind Kind => WasterKind.Reclaimable;
 
     /// <summary>Which nodes are offered to <see cref="Matches"/>: directories unless a rule says otherwise.</summary>
     RuleTarget Target => RuleTarget.Directory;
@@ -23,4 +41,22 @@ public interface ISpaceWasterRule
     bool Matches(TreeNode node);
     string GetDescription(TreeNode node);
     CleanupSuggestion CreateSuggestion(long totalSize);
+}
+
+public static class RuleIds
+{
+    /// <summary>"NuGet Cache" → "nuget-cache", ".NET Build Output" → "dotnet-build-output".</summary>
+    public static string FromCategory(string category)
+    {
+        var text = category.Replace(".NET", "dotnet", StringComparison.OrdinalIgnoreCase);
+        var chars = new System.Text.StringBuilder(text.Length);
+        foreach (var c in text.ToLowerInvariant())
+        {
+            if (char.IsAsciiLetterOrDigit(c))
+                chars.Append(c);
+            else if (chars.Length > 0 && chars[^1] != '-')
+                chars.Append('-');
+        }
+        return chars.ToString().TrimEnd('-');
+    }
 }

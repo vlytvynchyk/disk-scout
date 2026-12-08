@@ -2,8 +2,23 @@ using DiskScout.Rules;
 
 namespace DiskScout;
 
-public record SpaceWaster(string Category, string Path, long Size, string Description);
-public record CleanupSuggestion(string Category, string Action, long PotentialSavings, string Command);
+public record SpaceWaster(string Category, string Path, long Size, string Description)
+{
+    public string RuleId { get; init; } = RuleIds.FromCategory(Category);
+    public WasterKind Kind { get; init; } = WasterKind.Reclaimable;
+}
+
+public record CleanupSuggestion(string Category, string Action, long PotentialSavings, string Command)
+{
+    public string RuleId { get; init; } = RuleIds.FromCategory(Category);
+    public WasterKind Kind { get; init; } = WasterKind.Reclaimable;
+
+    /// <summary>The command has to run elevated: as Administrator on Windows, as root elsewhere.</summary>
+    public bool RequiresAdmin =>
+        Command.Contains("as Administrator", StringComparison.OrdinalIgnoreCase) ||
+        Command.Contains("requires root", StringComparison.OrdinalIgnoreCase) ||
+        Command.Contains("sudo ", StringComparison.Ordinal);
+}
 public record LargestFile(string Path, long Size);
 
 public record AnalysisResult(
@@ -123,7 +138,11 @@ public class SpaceAnalyzer
 
     private void AddWaster(ISpaceWasterRule rule, TreeNode node)
     {
-        _wasters.Add(new SpaceWaster(rule.Category, node.FullPath, node.TotalSize, rule.GetDescription(node)));
+        _wasters.Add(new SpaceWaster(rule.Category, node.FullPath, node.TotalSize, rule.GetDescription(node))
+        {
+            RuleId = rule.Id,
+            Kind = rule.Kind,
+        });
 
         if (_categoryTotals.TryGetValue(rule.Category, out var existing))
             _categoryTotals[rule.Category] = existing + node.TotalSize;
@@ -157,7 +176,11 @@ public class SpaceAnalyzer
             .Where(kv => kv.Value >= SuggestionMinThreshold)
             .OrderByDescending(kv => kv.Value)
             .Where(kv => rulesByCategory.ContainsKey(kv.Key))
-            .Select(kv => rulesByCategory[kv.Key].CreateSuggestion(kv.Value))
+            .Select(kv =>
+            {
+                var categoryRule = rulesByCategory[kv.Key];
+                return categoryRule.CreateSuggestion(kv.Value) with { RuleId = categoryRule.Id, Kind = categoryRule.Kind };
+            })
             .ToList();
     }
 }

@@ -175,6 +175,19 @@ public class SpaceAnalyzerTests
         Assert.DoesNotContain(result.SpaceWasters, w => w.Category == "Docker");
     }
 
+    [Fact]
+    public void Analyze_WastersAndSuggestions_CarryTheRuleIdAndKind()
+    {
+        var result = AnalyzeTree(SizedDir(@"C:\ProgramData\Docker", 2_000_000_000));
+
+        var waster = Assert.Single(result.SpaceWasters);
+        Assert.Equal("docker", waster.RuleId);
+        Assert.Equal(WasterKind.Reclaimable, waster.Kind);
+        var suggestion = Assert.Single(result.Suggestions);
+        Assert.Equal("docker", suggestion.RuleId);
+        Assert.True(suggestion.RequiresAdmin);
+    }
+
     [Theory]
     [InlineData(@"C:\Users\u\AppData\Roaming\Docker")]
     [InlineData(@"C:\ProgramData\Docker")]
