@@ -98,31 +98,8 @@ public static class Exporter
             .Take(30)
             .Select(kv => new JsonFileType { Extension = kv.Key, Size = kv.Value })
             .ToList(),
-        SpaceWasters = analysis.SpaceWasters
-            .Select(w => new JsonSpaceWaster
-            {
-                Category = w.Category,
-                RuleId = w.RuleId,
-                Kind = w.Kind,
-                Path = w.Path,
-                Size = w.Size,
-                NewestWrite = Utc(w.NewestWrite),
-                Description = w.Description,
-            })
-            .ToList(),
-        Suggestions = analysis.Suggestions
-            .Select(s => new JsonSuggestion
-            {
-                Category = s.Category,
-                RuleId = s.RuleId,
-                Kind = s.Kind,
-                Action = s.Action,
-                PotentialSavings = s.PotentialSavings,
-                Command = s.Command,
-                RequiresAdmin = s.RequiresAdmin,
-                Relocate = s.Relocate,
-            })
-            .ToList(),
+        SpaceWasters = analysis.SpaceWasters.Select(ToJson).ToList(),
+        Suggestions = analysis.Suggestions.Select(ToJson).ToList(),
     };
 
     /// <summary>
@@ -130,6 +107,29 @@ public static class Exporter
     /// <paramref name="minSize"/> (unreadable folders always, since their size is unknown). The rest
     /// is summed into otherSize/otherCount. At the last level, children are left out.
     /// </summary>
+    public static JsonSpaceWaster ToJson(SpaceWaster w) => new()
+    {
+        Category = w.Category,
+        RuleId = w.RuleId,
+        Kind = w.Kind,
+        Path = w.Path,
+        Size = w.Size,
+        NewestWrite = Utc(w.NewestWrite),
+        Description = w.Description,
+    };
+
+    public static JsonSuggestion ToJson(CleanupSuggestion s) => new()
+    {
+        Category = s.Category,
+        RuleId = s.RuleId,
+        Kind = s.Kind,
+        Action = s.Action,
+        PotentialSavings = s.PotentialSavings,
+        Command = s.Command,
+        RequiresAdmin = s.RequiresAdmin,
+        Relocate = s.Relocate,
+    };
+
     public static JsonTreeNode ToJsonTree(TreeNode node, int levels, long minSize)
     {
         List<JsonTreeNode>? children = null;

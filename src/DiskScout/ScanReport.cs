@@ -62,11 +62,7 @@ public static class ScanRunner
         }
         var complete = !ct.IsCancellationRequested;
 
-        // Duplicate clones and stale worktrees need the whole tree first, and a look at .git files.
-        var rules = SpaceAnalyzer.CreateDefaultRules(SystemEnvironment.Instance, Insights.RepoInspector.Inspect(root));
-        var analysis = new SpaceAnalyzer(settings.TopFiles, rules, settings.Filter).Analyze(root);
-        if (settings.MoveTo != null)
-            analysis = Rules.Relocation.Apply(analysis, settings.MoveTo, rules);
+        var analysis = Analyze(root, settings);
         clock.Stop();
 
         var drive = DriveSnapshot.TryCapture(path);
@@ -81,5 +77,14 @@ public static class ScanRunner
 
         return new ScanReport(path, settings, root, analysis, drive, coverage,
             startedAt, clock.Elapsed, scanner.DirectoriesScanned, complete);
+    }
+
+    /// <summary>Runs the rules on a scanned tree (again, after part of it was rescanned).</summary>
+    public static AnalysisResult Analyze(TreeNode root, ScanSettings settings)
+    {
+        // Duplicate clones and stale worktrees need the whole tree first, and a look at .git files.
+        var rules = SpaceAnalyzer.CreateDefaultRules(SystemEnvironment.Instance, Insights.RepoInspector.Inspect(root));
+        var analysis = new SpaceAnalyzer(settings.TopFiles, rules, settings.Filter).Analyze(root);
+        return settings.MoveTo != null ? Rules.Relocation.Apply(analysis, settings.MoveTo, rules) : analysis;
     }
 }
