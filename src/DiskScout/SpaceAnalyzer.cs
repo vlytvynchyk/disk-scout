@@ -16,6 +16,9 @@ public record CleanupSuggestion(string Category, string Action, long PotentialSa
     public string RuleId { get; init; } = RuleIds.FromCategory(Category);
     public WasterKind Kind { get; init; } = WasterKind.Reclaimable;
 
+    /// <summary>With --move-to: the steps that move the locations instead (<see cref="Rules.Relocation"/>).</summary>
+    public string? Relocate { get; init; }
+
     /// <summary>The command has to run elevated: as Administrator on Windows, as root elsewhere.</summary>
     public bool RequiresAdmin =>
         Command.Contains("as Administrator", StringComparison.OrdinalIgnoreCase) ||

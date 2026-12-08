@@ -19,6 +19,19 @@ public class NuGetPackagesRule(IEnvironmentReader? environment = null) : ISpaceW
             ? "NuGet global packages folder (moved with NUGET_PACKAGES)"
             : "NuGet global packages folder";
 
+    // Moved, not cleared: packages from feeds you can no longer reach wouldn't come back.
+    public string? RelocationHint(string target, IReadOnlyList<string> paths)
+    {
+        var folder = Relocation.Folder(target, "nuget");
+        var moves = paths.Select(path => OperatingSystem.IsWindows()
+            ? $"robocopy \"{path}\" \"{folder}\" /E /MOVE /NFL /NDL /NP"
+            : $"mkdir -p \"{folder}\" && cp -a \"{path}/.\" \"{folder}/\" && rm -rf \"{path}\"");
+
+        return Relocation.Run("dotnet build-server shutdown   (and close Visual Studio)") +
+               string.Concat(moves.Select(Relocation.Then)) +
+               Relocation.Then(Relocation.SetVariable("NUGET_PACKAGES", folder));
+    }
+
     public CleanupSuggestion CreateSuggestion(long totalSize) => new(
         Category,
         "Clear the NuGet global packages folder (the next restore downloads what it needs; packages from feeds you can no longer reach can't come back)",
@@ -45,6 +58,9 @@ public class NuGetHttpCacheRule(IEnvironmentReader? environment = null) : ISpace
         RelocatedPaths.Contains(_relocated, node.FullPath)
             ? "NuGet HTTP cache (moved with NUGET_HTTP_CACHE_PATH)"
             : "NuGet HTTP cache (downloaded .nupkg files)";
+
+    public string? RelocationHint(string target, IReadOnlyList<string> paths) =>
+        Relocation.ClearThenSet("dotnet nuget locals http-cache --clear", "NUGET_HTTP_CACHE_PATH", target, "nuget-http");
 
     public CleanupSuggestion CreateSuggestion(long totalSize) => new(
         Category,

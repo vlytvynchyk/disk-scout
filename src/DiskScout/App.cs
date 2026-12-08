@@ -19,7 +19,8 @@ public sealed record AppOptions(
     string? OlderThan = null,
     string? Category = null,
     string? WastersLimit = null,
-    string? Compare = null);
+    string? Compare = null,
+    string? MoveTo = null);
 
 /// <summary>One run of DiskScout: scan, analyze, print, export, then the interactive drill-down.</summary>
 public static class App
@@ -58,6 +59,9 @@ public static class App
             else if (!int.TryParse(options.WastersLimit, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out wastersLimit))
                 return UsageError(io, $"--wasters-limit must be a number of 0 or more, or 'all' (got '{options.WastersLimit}').");
         }
+
+        if (options.MoveTo != null && !Path.IsPathFullyQualified(options.MoveTo))
+            return UsageError(io, $"--move-to needs a full path, e.g. {(OperatingSystem.IsWindows() ? @"D:\packages" : "/mnt/data/packages")} (got '{options.MoveTo}').");
 
         var json = options.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
         if (!json && !options.Format.Equals("text", StringComparison.OrdinalIgnoreCase))
@@ -129,7 +133,7 @@ public static class App
             return UsageError(io, $"--compare: the report is of '{before.Path}', not '{scanPaths[0]}'. Compare two scans of the same folder, or leave out --path.");
 
         var exclude = SplitList(options.Exclude);
-        var settings = new ScanSettings(options.Depth, exclude, options.TopFiles, new WasterFilter(notWrittenSince, categories));
+        var settings = new ScanSettings(options.Depth, exclude, options.TopFiles, new WasterFilter(notWrittenSince, categories), options.MoveTo);
 
         // The drill-down needs a person at a terminal: with stdin or stdout redirected (a script,
         // an agent, a pipe) it would only print a prompt that nobody answers.

@@ -77,11 +77,15 @@ var compareOption = new Option<string?>(
     ["--compare"],
     "Compare with a JSON report saved earlier (--output before.json): what changed and how much space came back. Without --path, scans the same folder again");
 
+var moveToOption = new Option<string?>(
+    ["--move-to"],
+    "Also print how to move caches, WSL and Docker to this folder (e.g. D:\\packages on another drive) instead of deleting them. Nothing is moved");
+
 var rootCommand = new RootCommand("Disk Usage Analyzer - Find what's eating your disk space. Scripts and AI agents: use --format json, see https://github.com/vlytvynchyk/disk-scout#for-scripts-and-ai-agents")
 {
     pathOption, depthOption, minSizeOption, topFilesOption,
     suggestOption, noSuggestOption, noInteractiveOption, noColorOption, outputOption, excludeOption,
-    formatOption, levelsOption, olderThanOption, categoryOption, wastersLimitOption, compareOption
+    formatOption, levelsOption, olderThanOption, categoryOption, wastersLimitOption, compareOption, moveToOption
 };
 
 rootCommand.SetHandler(async (context) =>
@@ -102,7 +106,8 @@ rootCommand.SetHandler(async (context) =>
         OlderThan: parse.GetValueForOption(olderThanOption),
         Category: parse.GetValueForOption(categoryOption),
         WastersLimit: parse.GetValueForOption(wastersLimitOption),
-        Compare: parse.GetValueForOption(compareOption));
+        Compare: parse.GetValueForOption(compareOption),
+        MoveTo: parse.GetValueForOption(moveToOption));
 
     // Don't use context.GetCancellationToken(): it swallows every Ctrl+C. See ScanCancellation.
     using var cancellation = new ScanCancellation();

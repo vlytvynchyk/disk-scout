@@ -68,6 +68,7 @@ public static class Exporter
             DirectoriesScanned = scan.DirectoriesScanned,
             NotWrittenSince = Utc(scan.Settings.Filter?.NotWrittenSince),
             Categories = scan.Settings.Filter?.Categories?.ToList(),
+            MoveTo = scan.Settings.MoveTo,
         },
         Drive = scan?.Drive is { } d ? new JsonDrive(d.Name, d.Format, d.TotalBytes, d.FreeBytes, d.UsedBytes) : null,
         Coverage = scan == null ? null : new JsonCoverage
@@ -119,6 +120,7 @@ public static class Exporter
                 PotentialSavings = s.PotentialSavings,
                 Command = s.Command,
                 RequiresAdmin = s.RequiresAdmin,
+                Relocate = s.Relocate,
             })
             .ToList(),
     };

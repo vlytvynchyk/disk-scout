@@ -5,7 +5,9 @@ namespace DiskScout;
 /// <param name="Exclude">Folder names that are listed but not read.</param>
 /// <param name="TopFiles">How many of the largest files to keep.</param>
 /// <param name="Filter">Which space wasters to report.</param>
-public sealed record ScanSettings(int Depth = 50, IReadOnlyCollection<string>? Exclude = null, int TopFiles = 20, WasterFilter? Filter = null);
+/// <param name="MoveTo">--move-to: each suggestion also gets the steps that move its locations under this folder.</param>
+public sealed record ScanSettings(int Depth = 50, IReadOnlyCollection<string>? Exclude = null, int TopFiles = 20, WasterFilter? Filter = null,
+    string? MoveTo = null);
 
 /// <summary>
 /// Everything one scan found: the tree, the analysis, the drive and what the scan couldn't see.
@@ -63,6 +65,8 @@ public static class ScanRunner
         // Duplicate clones and stale worktrees need the whole tree first, and a look at .git files.
         var rules = SpaceAnalyzer.CreateDefaultRules(SystemEnvironment.Instance, Insights.RepoInspector.Inspect(root));
         var analysis = new SpaceAnalyzer(settings.TopFiles, rules, settings.Filter).Analyze(root);
+        if (settings.MoveTo != null)
+            analysis = Rules.Relocation.Apply(analysis, settings.MoveTo, rules);
         clock.Stop();
 
         var drive = DriveSnapshot.TryCapture(path);

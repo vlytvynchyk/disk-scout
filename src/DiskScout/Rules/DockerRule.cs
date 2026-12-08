@@ -27,6 +27,11 @@ public class DockerRule : ISpaceWasterRule
 
     public string GetDescription(TreeNode node) => node.IsDirectory ? "Docker data" : "Docker Desktop's virtual disk";
 
+    // Docker Desktop moves its own disk; on Linux the data root is the daemon's to configure.
+    public string? RelocationHint(string target, IReadOnlyList<string> paths) => OperatingSystem.IsWindows()
+        ? $"In Docker Desktop: Settings > Resources > Advanced > Disk image location: {Relocation.Folder(target, "Docker")}, then Apply & restart (it moves docker_data.vhdx itself)"
+        : null;
+
     // On Windows, Docker Desktop keeps everything in a WSL virtual disk: pruning frees space inside
     // docker_data.vhdx, but only compacting returns it to the drive. Since 4.34, Docker Desktop
     // compacts the disk itself when you quit it, if it can return 16 GB or more (on the current,

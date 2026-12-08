@@ -407,6 +407,8 @@ public class Renderer
                 : $"       Potential savings: {size}");
             if (!string.IsNullOrEmpty(s.Command))
                 _io.Out.WriteLine($"       Command: {Cyan(s.Command)}");
+            if (!string.IsNullOrEmpty(s.Relocate))
+                _io.Out.WriteLine($"       Or move it: {Cyan(s.Relocate)}");
             _io.Out.WriteLine();
             i++;
         }

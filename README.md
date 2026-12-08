@@ -16,6 +16,8 @@ Fast disk usage analyzer with visual breakdown, space waster detection, and clea
 - Interactive drill-down navigation, or several folder levels at once (`--levels`)
 - Finds build output and caches untouched for months (`--older-than`)
 - Measures a cleanup: compares a scan with a saved report, down to the drive's free space (`--compare`)
+- Finds duplicate clones of the same repository, and package caches wherever their environment variables moved them
+- Shows how to move caches, WSL and Docker to another drive instead of deleting them (`--move-to`)
 - JSON on stdout for scripts and AI agents (`--format json`), with a versioned schema
 - Identifies common space wasters: `node_modules`, `bin/obj`, `.git`, package-manager caches (npm, pnpm, Yarn, pip, uv, NuGet, Gradle, Maven, Go, Cargo), browser caches, temp files, Docker and WSL disks, Python venvs, and more
 - Spots reclaimable Windows system files: `hiberfil.sys`, `Windows.old`, crash dumps
@@ -73,6 +75,9 @@ diskscout --category nuget-packages,npm-cache --wasters-limit all --no-interacti
 # Measure a cleanup: save a report, clean up, then compare (scans the same folder again)
 diskscout --path D:\ --no-interactive --output before.json
 diskscout --compare before.json --no-interactive
+
+# Also show how to move caches, WSL and Docker to another drive (prints the steps; moves nothing)
+diskscout --path C:\ --move-to D:\packages --no-interactive
 
 # Print JSON instead of the text report (for scripts and AI agents)
 diskscout --path C:\ --format json
@@ -233,6 +238,7 @@ $ diskscout --path C:\
 | `--wasters-limit` | `-w` | 5 | Locations listed per space-waster category in the text report: a number, or `all`. The JSON report always lists all |
 | `--compare` | | | Compare with a JSON report saved earlier: the change in the drive's free space and in the scanned total, the biggest changes as a tree, and the change per space-waster category. Without `--path`, scans the folder the report is of. The report must have `schemaVersion` 2: reports from versions without `--compare` can't be used |
 | `--format` | `-f` | text | What goes to stdout: `text`, or `json`. With `json`, stdout holds one JSON document and nothing else, there's no drill-down, and notes go to stderr |
+| `--move-to` | | | A folder, e.g. on another drive. Each suggestion whose locations can be moved gets the steps too, as "Or move it:": caches through their environment variables (NuGet is moved, the others are cleared and download again), WSL distros with `wsl --manage --move`, and Docker Desktop's disk in its settings. Locations already under the folder are left out. Nothing is moved: it's text, like the commands |
 | `--no-interactive` | | false | Disable interactive drill-down. It is also skipped when the input or output is redirected |
 | `--no-color` | | false | Disable color output. Color is also off when `NO_COLOR` is set or the output is redirected to a file or pipe |
 
@@ -264,7 +270,7 @@ Sizes are in bytes and times in ISO 8601. A field with no value is left out.
 |---|---|
 | `schemaVersion` | `2`. Version 2 only adds fields to version 1, the report of earlier versions, which has no `schemaVersion` |
 | `tool` | `name`, `version` |
-| `scan` | `path`, `startedAt`, `durationMs`, `complete` (false after Ctrl+C: the numbers are partial), `elevated`, `depth`, `excluded`, `directoriesScanned`, and the filters `notWrittenSince` (`--older-than`) and `categories` (`--category`) when given |
+| `scan` | `path`, `startedAt`, `durationMs`, `complete` (false after Ctrl+C: the numbers are partial), `elevated`, `depth`, `excluded`, `directoriesScanned`, and the filters `notWrittenSince` (`--older-than`) and `categories` (`--category`) when given, and `moveTo` (`--move-to`) |
 | `drive` | `name`, `format` (NTFS, ReFS, ...), `totalBytes`, `freeBytes`, `usedBytes` |
 | `coverage` | `scannedBytes`; for a whole drive, `usedBytes` and `unaccountedBytes` (used space the scan didn't count); `cloudOnlyBytes` (online-only files, in no total); `sharesBlocks` (ReFS: block-cloned copies share space); `unreadableCount` and `unreadable` (folders that couldn't be read, so their contents are in no total) |
 | `path`, `totalSize`, `fileCount`, `directoryCount` | The scanned folder's totals |
@@ -273,7 +279,7 @@ Sizes are in bytes and times in ISO 8601. A field with no value is left out.
 | `largestFiles` | The largest files of 100 MB or more (`--top-files`): `path`, `size` |
 | `fileTypes` | The 30 largest file types: `extension`, `size` |
 | `spaceWasters` | Every location found: `category`, `ruleId`, `kind`, `path`, `size`, `newestWrite`, `description` |
-| `suggestions` | One per category of 50 MB or more: `category`, `ruleId`, `kind`, `action`, `potentialSavings`, `command`, `requiresAdmin` |
+| `suggestions` | One per category of 50 MB or more: `category`, `ruleId`, `kind`, `action`, `potentialSavings`, `command`, `requiresAdmin`, and with `--move-to`, `relocate`: the steps to move the locations instead, when the rule has them |
 | `comparison` | With `--compare`: `beforeStartedAt`, `drive` (`freeBefore`, `freeAfter`, `freeChange`), `totalBefore`, `totalAfter`, `totalChange`, `changes` (`path`, `before`, `after`, `change`, `status`: `changed`, `deleted` or `new`), `categories` (`category`, `ruleId`, `before`, `after`, `change`, `locationsBefore`, `locationsAfter`) |
 
 `kind` says what deleting a location means: `reclaimable` (it downloads or rebuilds on demand), `review` (it frees space but loses something: decide case by case) or `info` (shown for context: deleting it is not how to get the space back). Add up sizes per kind only. [Space Wasters Detected](#space-wasters-detected) gives each rule's kind.

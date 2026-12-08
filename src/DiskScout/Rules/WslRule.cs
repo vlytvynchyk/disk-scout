@@ -17,6 +17,13 @@ public class WslRule : ISpaceWasterRule
 
     public string GetDescription(TreeNode node) => "WSL virtual disk image";
 
+    // wsl --manage --move moves a distro's disk and keeps the distro registered.
+    public string? RelocationHint(string target, IReadOnlyList<string> paths) => OperatingSystem.IsWindows()
+        ? Relocation.Run("wsl -l -v   (the distro names; Docker Desktop's disk moves in its own settings)") +
+          Relocation.Then("wsl --shutdown") +
+          Relocation.Then($"wsl --manage <distro> --move \"{Relocation.Folder(target, "WSL/<distro>")}\"")
+        : null;
+
     public CleanupSuggestion CreateSuggestion(long totalSize) => new(
         Category,
         "Compact WSL virtual disk to reclaim unused space",

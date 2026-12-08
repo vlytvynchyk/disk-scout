@@ -85,6 +85,9 @@ public sealed record JsonScan
 
     /// <summary>From --category: only these rules' wasters are listed.</summary>
     public List<string>? Categories { get; init; }
+
+    /// <summary>From --move-to: the folder the suggestions' relocate steps move to.</summary>
+    public string? MoveTo { get; init; }
 }
 
 public sealed record JsonDrive(string Name, string Format, long TotalBytes, long FreeBytes, long UsedBytes);
@@ -183,4 +186,7 @@ public sealed record JsonSuggestion
     public long PotentialSavings { get; init; }
     public string Command { get; init; } = "";
     public bool RequiresAdmin { get; init; }
+
+    /// <summary>With --move-to: steps that move the locations there instead of deleting them.</summary>
+    public string? Relocate { get; init; }
 }

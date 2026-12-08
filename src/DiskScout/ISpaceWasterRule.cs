@@ -46,6 +46,12 @@ public interface ISpaceWasterRule
     /// </summary>
     bool IsCarvedOut(TreeNode child) => false;
 
+    /// <summary>
+    /// Steps that move these locations under <paramref name="target"/> (--move-to) instead of
+    /// deleting them, built with <see cref="Rules.Relocation"/>; null when moving isn't the answer.
+    /// </summary>
+    string? RelocationHint(string target, IReadOnlyList<string> paths) => null;
+
     /// <summary>The category gets a cleanup suggestion once its total reaches this size.</summary>
     long MinimumSuggestionSize => 50 * 1024 * 1024;
 
