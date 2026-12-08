@@ -701,6 +701,16 @@ public class SpaceAnalyzerTests
         }
     }
 
+    [Fact]
+    public void DotNetBuildOutput_Suggestion_DeletesTheFoldersAndPointsToOlderThan()
+    {
+        var suggestion = new Rules.DotNetBuildOutputRule().CreateSuggestion(10 * GB);
+
+        Assert.Contains(OperatingSystem.IsWindows() ? "Remove-Item -Recurse -Force bin, obj" : "rm -rf bin obj", suggestion.Command);
+        Assert.Contains("--category dotnet-build-output --older-than 3m", suggestion.Command);
+        Assert.DoesNotContain(": dotnet clean", suggestion.Command);
+    }
+
     private static TreeNode FileNode(string fullPath, long size) => new()
     {
         Name = NameOf(fullPath),

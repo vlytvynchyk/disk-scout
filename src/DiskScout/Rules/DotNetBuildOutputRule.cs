@@ -12,11 +12,14 @@ public class DotNetBuildOutputRule : ISpaceWasterRule
 
     public string GetDescription(TreeNode node) => $".NET {node.Name}/ folder";
 
+    // dotnet clean removes only what the current configuration built, so most of bin/ and obj/
+    // stays: deleting the folders is what frees the space, and the next build recreates them.
     public CleanupSuggestion CreateSuggestion(long totalSize) => new(
         Category,
-        "Clean .NET build artifacts",
+        "Delete bin/ and obj/ of projects you aren't working on (dotnet clean leaves most of them); the next build recreates them",
         totalSize,
-        OperatingSystem.IsWindows()
-            ? "Run in PowerShell (inside project): dotnet clean"
-            : "Run in terminal (inside project): dotnet clean");
+        (OperatingSystem.IsWindows()
+            ? "Run in PowerShell (inside project): Remove-Item -Recurse -Force bin, obj"
+            : "Run in terminal (inside project): rm -rf bin obj") + "\n" +
+        "         To list only the projects nobody built for 3 months: diskscout --category dotnet-build-output --older-than 3m --wasters-limit all");
 }

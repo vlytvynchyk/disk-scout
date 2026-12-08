@@ -152,9 +152,10 @@ $ diskscout --path D:\Projects
        Potential savings: 8.74 GB
        Command: Run in PowerShell: Remove-Item -Recurse -Force <venv folder>
 
-    3. Clean .NET build artifacts
+    3. Delete bin/ and obj/ of projects you aren't working on (dotnet clean leaves most of them); the next build recreates them
        Potential savings: 5.62 GB
-       Command: Run in PowerShell (inside project): dotnet clean
+       Command: Run in PowerShell (inside project): Remove-Item -Recurse -Force bin, obj
+         To list only the projects nobody built for 3 months: diskscout --category dotnet-build-output --older-than 3m --wasters-limit all
 
     4. Clean Rust build artifacts
        Potential savings: 3.91 GB
