@@ -148,9 +148,9 @@ $ diskscout --path D:\Projects
        Potential savings: 12.38 GB
        Command: Run in PowerShell: npx npkill  (interactive node_modules cleaner)
 
-    2. (needs review) Remove unused virtual environments
+    2. (needs review) Remove virtual environments no project uses any more (a project rebuilds one from its requirements)
        Potential savings: 8.74 GB
-       Command: Run in PowerShell: Remove-Item -Recurse <path>\.venv
+       Command: Run in PowerShell: Remove-Item -Recurse -Force <venv folder>
 
     3. Clean .NET build artifacts
        Potential savings: 5.62 GB
@@ -297,7 +297,7 @@ After scanning, use the interactive drill-down to explore directories:
 | Go Cache, Cargo Cache | `go-cache`, `cargo-cache` | reclaimable | Go module and build caches, Cargo registry |
 | Cypress Cache, Playwright Browsers | `cypress-cache`, `playwright-browsers` | reclaimable | Downloaded test-runner binaries and browsers |
 | Python Cache | `python-cache` | reclaimable | `__pycache__` directories |
-| Python Virtual Envs | `python-virtual-envs` | review | `.venv` and `venv` folders |
+| Python Virtual Envs | `python-virtual-envs` | review | Any folder with `pyvenv.cfg` (venv, virtualenv, uv and Poetry write one), whatever its name, and tox's `.tox` |
 | Rust Build Output | `rust-build-output` | reclaimable | `target/` next to `Cargo.toml` |
 | Browser/App Cache | `browser-app-cache` | reclaimable | Chrome, Edge, Firefox caches |
 | Recycle Bin | `recycle-bin` | review | `$Recycle.Bin` |

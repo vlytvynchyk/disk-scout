@@ -89,9 +89,9 @@ public class OlderThanTests
     public void Analyze_OlderThan_RecentWasterStillHidesWhatIsInside()
     {
         // A venv in use with an old __pycache__ inside: neither is listed.
-        var root = Dir("/p", null,
-            Dir("/p/.venv", Recent,
-                Dir("/p/.venv/lib/__pycache__", Old)));
+        var venv = Dir("/p/.venv", Recent, Dir("/p/.venv/lib/__pycache__", Old));
+        venv.Markers = FolderMarkers.PyVenvCfg;
+        var root = Dir("/p", null, venv);
         root.ComputeTotals();
 
         var result = new SpaceAnalyzer(filter: new WasterFilter(NotWrittenSince: Now.AddDays(-90))).Analyze(root);

@@ -44,6 +44,7 @@ public class SpaceAnalyzerTests
                     Name = ".venv",
                     FullPath = "/project/.venv",
                     IsDirectory = true,
+                    Markers = FolderMarkers.PyVenvCfg,
                     TotalSize = 200_000_000
                 }
             ]
@@ -283,7 +284,7 @@ public class SpaceAnalyzerTests
     public void Analyze_PycacheInsideVenv_CountsTowardTheVenvOnly()
     {
         var root = DirNode("/project",
-            SizedDir("/project/.venv", 150_000_000,
+            Venv("/project/.venv", 150_000_000,
                 DirNode("/project/.venv/lib",
                     SizedDir("/project/.venv/lib/__pycache__", 60_000_000))),
             SizedDir("/project/__pycache__", 70_000_000));
@@ -401,6 +402,45 @@ public class SpaceAnalyzerTests
         Children = [.. children]
     };
 
+    private static TreeNode Venv(string fullPath, long ownSize, params TreeNode[] children)
+    {
+        var node = SizedDir(fullPath, ownSize, children);
+        node.Markers = FolderMarkers.PyVenvCfg;
+        return node;
+    }
+
+    [Theory]
+    [InlineData("/project/.venv")]
+    [InlineData("/work/_ab/venv-a3")] // named however its owner liked
+    [InlineData("/home/u/.cache/pypoetry/virtualenvs/app-x1-py3.12")]
+    public void Analyze_DetectsVenvsByPyvenvCfg(string path)
+    {
+        var result = AnalyzeTree(DirNode("/r", Venv(path, 150_000_000)));
+
+        Assert.Equal(path, Assert.Single(result.SpaceWasters, w => w.Category == "Python Virtual Envs").Path);
+    }
+
+    [Fact]
+    public void Analyze_FolderMerelyNamedVenv_IsNotAVenv()
+    {
+        var result = AnalyzeTree(DirNode("/r", SizedDir("/r/docs/venv", 150_000_000)));
+
+        Assert.DoesNotContain(result.SpaceWasters, w => w.Category == "Python Virtual Envs");
+    }
+
+    [Fact]
+    public void Analyze_ToxFolder_CountsItsVenvsOnce()
+    {
+        var result = AnalyzeTree(DirNode("/p",
+            SizedDir("/p/.tox", 0,
+                Venv("/p/.tox/py312", 100_000_000),
+                Venv("/p/.tox/py313", 100_000_000))));
+
+        var tox = Assert.Single(result.SpaceWasters, w => w.Category == "Python Virtual Envs");
+        Assert.Equal("/p/.tox", tox.Path);
+        Assert.Equal(200_000_000, tox.Size);
+    }
+
     private static TreeNode FileNode(string fullPath, long size) => new()
     {
         Name = NameOf(fullPath),
@@ -445,6 +485,7 @@ public class SpaceAnalyzerTests
                     Name = ".venv",
                     FullPath = "/project/.venv",
                     IsDirectory = true,
+                    Markers = FolderMarkers.PyVenvCfg,
                     OwnSize = 200_000_000
                 }
             ]
