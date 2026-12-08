@@ -25,9 +25,15 @@ public class TempFilesRule : ISpaceWasterRule
 
         // This process's Temp folder, wherever TEMP (or TMPDIR) points.
         return node.FullPath.TrimEnd('/', '\\').Equals(
-            Path.GetTempPath().TrimEnd('/', '\\'),
+            ProcessTemp.Value,
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Read once: Path.GetTempPath() can take half a millisecond, and every folder of a scan is
+    /// checked. Long names, like the scanner's paths (%TEMP% often holds an 8.3 short name).
+    /// </summary>
+    private static readonly Lazy<string> ProcessTemp = new(() => PathNames.LongForm(Path.GetTempPath()).TrimEnd('/', '\\'));
 
     public bool IsCarvedOut(TreeNode child) =>
         KeptFolders.Contains(child.Name, StringComparer.OrdinalIgnoreCase);

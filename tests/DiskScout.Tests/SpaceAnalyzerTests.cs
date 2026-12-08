@@ -669,6 +669,27 @@ public class SpaceAnalyzerTests
         Assert.Equal("Temp Files", Assert.Single(AnalyzeTree(DirNode("/r", SizedDir(path, 1 * GB))).SpaceWasters).Category);
     }
 
+    [Fact]
+    public void Analyze_ProcessTempFolder_IsTempFiles()
+    {
+        var temp = PathNames.LongForm(Path.GetTempPath()).TrimEnd('/', '\\');
+
+        Assert.Equal("Temp Files", Assert.Single(AnalyzeTree(DirNode("/r", SizedDir(temp, 1 * GB))).SpaceWasters).Category);
+    }
+
+    [Fact]
+    public void Analyze_ManyFolders_StaysFast()
+    {
+        // Every folder is offered to every rule: a rule that asks the OS something per folder (as
+        // the Temp rule once did) turns a 20-second scan into minutes.
+        var folders = Enumerable.Range(0, 50_000).Select(i => SizedDir($"C:/src/project{i}", 1024)).ToArray();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        AnalyzeTree(DirNode("C:/src", folders));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"50,000 folders took {clock.Elapsed.TotalSeconds:F1} s");
+    }
+
     [Theory]
     [InlineData("D:/build/Temp")] // a project's own Temp folder
     [InlineData("/home/u/tmp")]
