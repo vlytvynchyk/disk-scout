@@ -8,7 +8,7 @@ namespace DiskScout;
 /// node_modules doesn't turn into a list of its packages.
 /// </summary>
 /// <param name="NotWrittenSince">Keep only locations with no write since this time (UTC), from --older-than.</param>
-/// <param name="Categories">Keep only these rules, by id (nuget-cache) or category name (NuGet Cache), from --category.</param>
+/// <param name="Categories">Keep only these rules, by id (nuget-packages) or category name (NuGet Packages), from --category.</param>
 public sealed record WasterFilter(DateTime? NotWrittenSince = null, IReadOnlyCollection<string>? Categories = null)
 {
     public bool IsEmpty => NotWrittenSince == null && Categories is not { Count: > 0 };

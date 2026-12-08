@@ -45,7 +45,7 @@ public class WasterFilterTests
     [Fact]
     public void Unknown_ListsNamesNoRuleHas()
     {
-        var unknown = WasterFilter.Unknown(["nuget-cache", "Python Cache", "nuget", "bin"], SpaceAnalyzer.DefaultRules);
+        var unknown = WasterFilter.Unknown(["nuget-packages", "Python Cache", "nuget", "bin"], SpaceAnalyzer.DefaultRules);
 
         Assert.Equal(["nuget", "bin"], unknown);
     }
@@ -53,12 +53,12 @@ public class WasterFilterTests
     [Fact]
     public void Analyze_Categories_KeepsOnlyThoseWastersAndSuggestions()
     {
-        var filter = new WasterFilter(Categories: ["nuget-cache", "Python Cache"]);
+        var filter = new WasterFilter(Categories: ["nuget-packages", "Python Cache"]);
 
         var result = new SpaceAnalyzer(filter: filter).Analyze(CreateTree());
 
-        Assert.Equal(["NuGet Cache", "Python Cache"], result.SpaceWasters.Select(w => w.Category).Order());
-        Assert.Equal(["NuGet Cache", "Python Cache"], result.Suggestions.Select(s => s.Category).Order());
+        Assert.Equal(["NuGet Packages", "Python Cache"], result.SpaceWasters.Select(w => w.Category).Order());
+        Assert.Equal(["NuGet Packages", "Python Cache"], result.Suggestions.Select(s => s.Category).Order());
     }
 
     private static string RenderWasters(int limit, int locations)

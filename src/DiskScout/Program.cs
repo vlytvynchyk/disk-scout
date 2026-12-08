@@ -67,7 +67,7 @@ var olderThanOption = new Option<string?>(
 
 var categoryOption = new Option<string?>(
     ["--category", "-c"],
-    "Report only these space wasters: comma-separated rule ids or category names (e.g. nuget-cache,node-modules)");
+    "Report only these space wasters: comma-separated rule ids or category names (e.g. nuget-packages,node-modules)");
 
 var wastersLimitOption = new Option<string?>(
     ["--wasters-limit", "-w"],

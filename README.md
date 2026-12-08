@@ -68,7 +68,7 @@ diskscout --path C:\Users --levels 3 --no-interactive
 diskscout --path D:\repos --older-than 3m --no-interactive
 
 # Every NuGet and npm cache location, not only the five largest
-diskscout --category nuget-cache,npm-cache --wasters-limit all --no-interactive
+diskscout --category nuget-packages,npm-cache --wasters-limit all --no-interactive
 
 # Measure a cleanup: save a report, clean up, then compare (scans the same folder again)
 diskscout --path D:\ --no-interactive --output before.json
@@ -195,9 +195,9 @@ $ diskscout --path C:\
            compact vdisk
            detach vdisk
 
-    2. Clear NuGet package cache
+    2. Clear the NuGet global packages folder (the next restore downloads what it needs; packages from feeds you can no longer reach can't come back)
        Potential savings: 45.50 GB
-       Command: Run in PowerShell: dotnet nuget locals all --clear
+       Command: Run in PowerShell: dotnet nuget locals global-packages --clear
 
     3. (needs review) Turn off hibernation if you don't use it (this also turns off Fast Startup)
        Potential savings: 25.60 GB
@@ -289,7 +289,8 @@ After scanning, use the interactive drill-down to explore directories:
 | node_modules | `node-modules` | reclaimable | Node.js dependency folders |
 | .NET Build Output | `dotnet-build-output` | reclaimable | `bin/` and `obj/` next to a `.csproj`, `.fsproj` or `.vbproj` file |
 | Git Repositories | `git-repositories` | info | Large `.git` directories (>50MB) |
-| NuGet Cache | `nuget-cache` | reclaimable | `~/.nuget/packages` and the NuGet HTTP cache (`v3-cache`) |
+| NuGet Packages | `nuget-packages` | reclaimable | `~/.nuget/packages`, the global packages folder. Packages from feeds you can no longer reach can't be downloaded again |
+| NuGet HTTP Cache | `nuget-http-cache` | reclaimable | The NuGet HTTP cache (`v3-cache`): a second copy of each downloaded package |
 | npm Cache, pnpm Store, Yarn Cache | `npm-cache`, `pnpm-store`, `yarn-cache` | reclaimable | JavaScript package caches |
 | pip Cache, uv Cache | `pip-cache`, `uv-cache` | reclaimable | Python package caches |
 | Gradle Cache, Maven Repository | `gradle-cache`, `maven-repository` | reclaimable | `~/.gradle/caches`, `~/.m2/repository` |

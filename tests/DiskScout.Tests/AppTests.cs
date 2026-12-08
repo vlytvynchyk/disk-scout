@@ -233,12 +233,12 @@ public class AppTests : IDisposable
     [Fact]
     public async Task Run_UnknownCategory_ExitsTwoAndListsRuleIds()
     {
-        var exit = await RunAsync(new AppOptions(Path: _tempDir, Category: "nuget-cache,nuget"));
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, Category: "nuget-packages,nuget"));
 
         Assert.Equal(ExitCodes.UsageError, exit);
         var error = _err.ToString();
         Assert.Contains("'nuget'", error);
-        Assert.DoesNotContain("'nuget-cache'", error);
+        Assert.DoesNotContain("'nuget-packages'", error);
         Assert.Contains("node-modules", error); // the list of valid ids
         Assert.Equal("", _out.ToString());
     }

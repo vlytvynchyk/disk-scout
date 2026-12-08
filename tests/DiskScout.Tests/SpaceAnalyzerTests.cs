@@ -198,7 +198,8 @@ public class SpaceAnalyzerTests
     [InlineData("windows-upgrade-leftovers", WasterKind.Review)]
     [InlineData("recycle-bin", WasterKind.Review)]
     [InlineData("node-modules", WasterKind.Reclaimable)]
-    [InlineData("nuget-cache", WasterKind.Reclaimable)]
+    [InlineData("nuget-packages", WasterKind.Reclaimable)]
+    [InlineData("nuget-http-cache", WasterKind.Reclaimable)]
     [InlineData("temp-files", WasterKind.Reclaimable)]
     public void DefaultRules_HaveTheirKind(string ruleId, WasterKind kind)
     {
@@ -358,9 +359,10 @@ public class SpaceAnalyzerTests
     [InlineData("/home/u/.cargo/registry", "Cargo Cache")]
     [InlineData(@"C:\Users\u\AppData\Local\Cypress\Cache", "Cypress Cache")]
     [InlineData(@"C:\Users\u\AppData\Local\ms-playwright", "Playwright Browsers")]
-    [InlineData(@"C:\Users\u\AppData\Local\NuGet\v3-cache", "NuGet Cache")]
-    [InlineData("/home/u/.local/share/NuGet/http-cache", "NuGet Cache")]
-    [InlineData(@"C:\Users\u\.nuget\packages", "NuGet Cache")]
+    [InlineData(@"C:\Users\u\AppData\Local\NuGet\v3-cache", "NuGet HTTP Cache")]
+    [InlineData("/home/u/.local/share/NuGet/http-cache", "NuGet HTTP Cache")]
+    [InlineData(@"C:\Users\u\.nuget\packages", "NuGet Packages")]
+    [InlineData("/home/u/.nuget/packages", "NuGet Packages")]
     public void Analyze_DetectsPackageCaches(string path, string category)
     {
         var result = AnalyzeTree(SizedDir(path, 500_000_000));
@@ -374,6 +376,8 @@ public class SpaceAnalyzerTests
     [InlineData("/home/u/projects/my.npm")]
     [InlineData("/home/u/projects/go-builder")]
     [InlineData("/home/u/.m2/repository-backup")]
+    [InlineData(@"D:\src\.nuget-old\packages")] // the old rule took any path containing ".nuget"
+    [InlineData(@"D:\src\legacy\packages")] // a packages.config solution's packages folder
     public void Analyze_PackageCaches_MatchWholePathSegmentsOnly(string path)
     {
         var result = AnalyzeTree(SizedDir(path, 500_000_000));
