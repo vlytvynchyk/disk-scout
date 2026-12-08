@@ -251,6 +251,26 @@ public class McpToolsTests : IDisposable
         Assert.All(store.Entries, e => Assert.NotNull(e.Report));
     }
 
+    [Fact]
+    public void Server_OffersTheSevenToolsAsReadOnly()
+    {
+        var tools = McpServerHost.CreateTools(new DiskScoutTools(new ScanStore()));
+
+        Assert.Equal(
+            ["children", "explain", "relocation_plan", "rescan", "scan", "scan_status", "wasters"],
+            tools.Select(t => t.ProtocolTool.Name).Order(StringComparer.Ordinal));
+        Assert.All(tools, t =>
+        {
+            Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint);
+            Assert.False(t.ProtocolTool.Annotations?.DestructiveHint);
+            Assert.False(string.IsNullOrWhiteSpace(t.ProtocolTool.Description));
+        });
+        // Parameters are camelCase, like the JSON report; the CancellationToken isn't one.
+        var scan = tools.Single(t => t.ProtocolTool.Name == "scan").ProtocolTool.InputSchema;
+        Assert.Equal(["depth", "exclude", "path"],
+            scan.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+    }
+
     [Theory]
     [InlineData("C:/work/app/src", "C:/work/app/src")]
     [InlineData("C:/work/app/src/", "C:/work/app/src")]

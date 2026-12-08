@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.CommandLine.Builder;
 using System.CommandLine.Parsing;
 using DiskScout;
+using DiskScout.Mcp;
 
 var pathOption = new Option<string?>(
     ["--path", "-p"],
@@ -115,6 +116,22 @@ rootCommand.SetHandler(async (context) =>
 
     context.ExitCode = await App.RunAsync(options, ConsoleIO.Standard, cancellation);
 });
+
+var mcpCommand = new Command("mcp",
+    "Run as an MCP server on stdin and stdout, for AI agents: scan, look around the results, explain paths and rescan after a cleanup. " +
+    "It never deletes anything. To add it to Claude Code: claude mcp add diskscout -- diskscout mcp");
+mcpCommand.SetHandler(async (context) =>
+{
+    // Ctrl+C, or the client closing stdin, ends the server.
+    using var stop = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) =>
+    {
+        e.Cancel = true;
+        stop.Cancel();
+    };
+    context.ExitCode = await McpServerHost.RunAsync(ConsoleIO.Standard, stop.Token);
+});
+rootCommand.AddCommand(mcpCommand);
 
 // UseDefaults() without its parse-error exit code of 1: a wrong command line exits with 2, like
 // a bad value that App.RunAsync rejects.

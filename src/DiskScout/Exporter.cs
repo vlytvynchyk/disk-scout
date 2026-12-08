@@ -191,7 +191,7 @@ public static class Exporter
     private static DateTimeOffset? Utc(DateTime? utc) =>
         utc is DateTime t ? new DateTimeOffset(DateTime.SpecifyKind(t, DateTimeKind.Utc)) : null;
 
-    private static string ToolVersion { get; } =
+    public static string ToolVersion { get; } =
         typeof(Exporter).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         ?? typeof(Exporter).Assembly.GetName().Version?.ToString()
         ?? "unknown";
