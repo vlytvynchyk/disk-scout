@@ -605,6 +605,32 @@ public class SpaceAnalyzerTests
         Assert.Empty(result.SpaceWasters);
     }
 
+    [Theory]
+    [InlineData("C:/Users/u/AppData/Local/Android/Sdk/system-images", "Android SDK Images")]
+    [InlineData("/home/u/Android/Sdk/emulator", "Android SDK Images")]
+    [InlineData("/Users/u/Library/Android/sdk/system-images", "Android SDK Images")]
+    [InlineData("C:/Users/u/AppData/Local/Arduino15/packages", "Arduino Cores")]
+    [InlineData("/home/u/.arduino15/packages", "Arduino Cores")]
+    [InlineData("C:/Users/u/AppData/Roaming/nvm", "nvm Node Versions")]
+    [InlineData("/home/u/.nvm/versions", "nvm Node Versions")]
+    [InlineData("C:/Users/u/AppData/Local/AzureFunctionsTools/Releases", "Azure Functions Core Tools")]
+    public void Analyze_DetectsToolchains(string path, string category)
+    {
+        var waster = Assert.Single(AnalyzeTree(DirNode("/r", SizedDir(path, 3 * GB))).SpaceWasters);
+
+        Assert.Equal(category, waster.Category);
+        Assert.Equal(WasterKind.Review, waster.Kind);
+    }
+
+    [Theory]
+    [InlineData("/home/u/src/android/sdk-samples/system-images")] // not under Android/Sdk
+    [InlineData("/home/u/src/arduino-packages")]
+    [InlineData("/home/u/src/nvm")] // nvm's own source, not ~/.nvm/versions
+    public void Analyze_ToolchainLookalikes_DontMatch(string path)
+    {
+        Assert.Empty(AnalyzeTree(DirNode("/r", SizedDir(path, 3 * GB))).SpaceWasters);
+    }
+
     private static TreeNode FileNode(string fullPath, long size) => new()
     {
         Name = NameOf(fullPath),

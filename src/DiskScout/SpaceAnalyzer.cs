@@ -75,6 +75,7 @@ public class SpaceAnalyzer
         new CrashDumpRule(),
         new VisualStudioCacheRule(),
         .. PackageCacheRule.All,
+        .. ToolchainRule.All,
         // Last: any cache its tool tagged, once no specific rule has claimed it.
         new TaggedCacheRule(),
     ];

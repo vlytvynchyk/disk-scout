@@ -296,6 +296,10 @@ After scanning, use the interactive drill-down to explore directories:
 | Gradle Cache, Maven Repository | `gradle-cache`, `maven-repository` | reclaimable | `~/.gradle/caches`, `~/.m2/repository` |
 | Go Cache, Cargo Cache | `go-cache`, `cargo-cache` | reclaimable | Go module and build caches, Cargo registry |
 | Cypress Cache, Playwright Browsers | `cypress-cache`, `playwright-browsers` | reclaimable | Downloaded test-runner binaries and browsers |
+| Android SDK Images | `android-sdk-images` | review | Android emulator system images and the emulator (`Android/Sdk/system-images`, `Android/Sdk/emulator`) |
+| Arduino Cores | `arduino-cores` | review | Board cores and toolchains in `Arduino15/packages` |
+| nvm Node Versions | `nvm-node-versions` | review | Node.js versions installed with nvm or nvm-windows |
+| Azure Functions Core Tools | `azure-functions-core-tools` | review | The Core Tools versions Visual Studio downloads to `AzureFunctionsTools/Releases` |
 | Python Cache | `python-cache` | reclaimable | `__pycache__` directories |
 | Python Virtual Envs | `python-virtual-envs` | review | Any folder with `pyvenv.cfg` (venv, virtualenv, uv and Poetry write one), whatever its name, and tox's `.tox` |
 | Rust Build Output | `rust-build-output` | reclaimable | `target/` next to `Cargo.toml` |
