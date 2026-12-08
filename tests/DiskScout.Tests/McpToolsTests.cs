@@ -291,6 +291,19 @@ public class McpToolsTests : IDisposable
             scan.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public void ToolResults_WriteTextAsItIs()
+    {
+        var name = "Відео 'a' <b> & c";
+
+        var json = System.Text.Json.JsonSerializer.Serialize(new ExplainMatch("Docker", "docker", WasterKind.Info, $"C:/x/{name}", 1, "can't", null),
+            McpServerHost.ToolJsonOptions);
+
+        Assert.Contains(name, json);
+        Assert.Contains("can't", json);
+        Assert.Contains("\"kind\": \"info\"", json); // still the report's style
+    }
+
     [Theory]
     [InlineData("C:/work/app/src", "C:/work/app/src")]
     [InlineData("C:/work/app/src/", "C:/work/app/src")]

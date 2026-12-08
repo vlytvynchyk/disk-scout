@@ -44,6 +44,24 @@ public class ExporterTests
     }
 
     [Fact]
+    public void ExportJson_IsPlainAscii()
+    {
+        // Only ASCII survives a Windows console code page such as 437, and Windows PowerShell
+        // decoding a program's output with it: other text must be \u escapes.
+        var name = "Відео 'a' <b> & c";
+        var root = new TreeNode { Name = "root", FullPath = "C:/root", IsDirectory = true };
+        root.Children.Add(new TreeNode { Name = name, FullPath = $"C:/root/{name}", IsDirectory = true, OwnSize = 1000 });
+        root.ComputeTotals();
+        using var writer = new StringWriter();
+
+        Exporter.Export(ExportFormat.Json, writer, root, new SpaceAnalyzer().Analyze(root));
+        var json = writer.ToString();
+
+        Assert.All(json, c => Assert.True(c < 128, $"non-ASCII character U+{(int)c:X4}"));
+        Assert.Equal($"C:/root/{name}", JsonDocument.Parse(json).RootElement.GetProperty("topDirectories")[0].GetProperty("path").GetString());
+    }
+
+    [Fact]
     public void ExportJson_ProducesValidJson()
     {
         var (root, analysis) = CreateTestData();

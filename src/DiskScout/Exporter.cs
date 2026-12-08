@@ -17,6 +17,10 @@ public static class Exporter
     public static JsonSerializerOptions JsonOptions { get; } = new()
     {
         WriteIndented = true,
+        // The default encoder on purpose: it writes every non-ASCII letter as a \u escape, so the
+        // report is plain ASCII. Windows writes stdout in the console's code page (437 by default),
+        // which has no Cyrillic, and Windows PowerShell decodes a program's output with it too:
+        // only ASCII survives both. (The MCP tools write their own UTF-8, with readable text.)
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },

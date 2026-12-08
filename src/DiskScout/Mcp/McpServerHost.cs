@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using ModelContextProtocol.Protocol;
@@ -21,13 +22,23 @@ public static class McpServerHost
         "reclaimable (downloads or rebuilds on demand), review (may lose something: decide location by location), " +
         "info (context only: deleting it isn't how to get the space back).";
 
+    /// <summary>
+    /// How tool results are written: the report's JSON style (camelCase, enums as strings, no
+    /// nulls), plus the reflection resolver the SDK needs to describe and marshal the tools.
+    /// Unlike the CLI's report, text is written as it is (Cyrillic paths, ' &lt; &gt; &amp;), not as
+    /// \u escapes an agent has to decode: the SDK writes the protocol as UTF-8 itself, whatever
+    /// the console's code page.
+    /// </summary>
+    public static JsonSerializerOptions ToolJsonOptions { get; } = new(Exporter.JsonOptions)
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
     /// <summary>The server's tools: each <see cref="McpServerToolAttribute"/> method of <see cref="DiskScoutTools"/>.</summary>
     public static McpServerPrimitiveCollection<McpServerTool> CreateTools(DiskScoutTools tools)
     {
-        // The report's JSON style (camelCase, enums as strings, no nulls), with the reflection
-        // resolver the SDK needs to describe and marshal the tools' parameters and results.
-        var json = new JsonSerializerOptions(Exporter.JsonOptions) { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
-        var options = new McpServerToolCreateOptions { SerializerOptions = json };
+        var options = new McpServerToolCreateOptions { SerializerOptions = ToolJsonOptions };
         var collection = new McpServerPrimitiveCollection<McpServerTool>();
         foreach (var method in typeof(DiskScoutTools).GetMethods(BindingFlags.Public | BindingFlags.Instance))
         {
