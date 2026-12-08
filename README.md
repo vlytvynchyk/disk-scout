@@ -18,6 +18,7 @@ Fast disk usage analyzer with visual breakdown, space waster detection, and clea
 - Measures a cleanup: compares a scan with a saved report, down to the drive's free space (`--compare`)
 - Finds duplicate clones of the same repository, and package caches wherever their environment variables moved them
 - Shows how to move caches, WSL and Docker to another drive instead of deleting them (`--move-to`)
+- An MCP server for AI agents (`diskscout mcp`): scan once, then look around, explain and rescan from memory
 - JSON on stdout for scripts and AI agents (`--format json`), with a versioned schema
 - Identifies common space wasters: `node_modules`, `bin/obj`, `.git`, package-manager caches (npm, pnpm, Yarn, pip, uv, NuGet, Gradle, Maven, Go, Cargo), browser caches, temp files, Docker and WSL disks, Python venvs, and more
 - Spots reclaimable Windows system files: `hiberfil.sys`, `Windows.old`, crash dumps
@@ -78,6 +79,9 @@ diskscout --compare before.json --no-interactive
 
 # Also show how to move caches, WSL and Docker to another drive (prints the steps; moves nothing)
 diskscout --path C:\ --move-to D:\packages --no-interactive
+
+# Run as an MCP server for AI agents (see "MCP server" below)
+diskscout mcp
 
 # Print JSON instead of the text report (for scripts and AI agents)
 diskscout --path C:\ --format json
@@ -283,6 +287,35 @@ Sizes are in bytes and times in ISO 8601. A field with no value is left out.
 | `comparison` | With `--compare`: `beforeStartedAt`, `drive` (`freeBefore`, `freeAfter`, `freeChange`), `totalBefore`, `totalAfter`, `totalChange`, `changes` (`path`, `before`, `after`, `change`, `status`: `changed`, `deleted` or `new`), `categories` (`category`, `ruleId`, `before`, `after`, `change`, `locationsBefore`, `locationsAfter`) |
 
 `kind` says what deleting a location means: `reclaimable` (it downloads or rebuilds on demand), `review` (it frees space but loses something: decide case by case) or `info` (shown for context: deleting it is not how to get the space back). Add up sizes per kind only. [Space Wasters Detected](#space-wasters-detected) gives each rule's kind.
+
+### MCP server
+
+`diskscout mcp` runs DiskScout as an [MCP](https://modelcontextprotocol.io/) server on stdin and stdout. An agent scans once; the scan stays in memory, so looking around, explaining and checking a cleanup need no new scan. To add it to Claude Code:
+
+```bash
+claude mcp add diskscout -- diskscout mcp
+```
+
+Other clients take the same command in their configuration:
+
+```json
+{ "mcpServers": { "diskscout": { "command": "diskscout", "args": ["mcp"] } } }
+```
+
+| Tool | What it does |
+|---|---|
+| `scan` | Scans a drive or folder (`path`, `depth`, `exclude`) and waits up to 45 seconds. A scan that finishes in time comes back `complete`, with a summary: sizes, space-waster totals per kind and per category, the largest folders and files, the drive and coverage. A longer one, such as a large system drive, comes back `running` with a `scanId` to pass to `scan_status` |
+| `scan_status` | The progress of a scan (folders read so far), or its summary once it is complete |
+| `children` | The folders and large files inside a path, from memory (`levels`, `minSize`) |
+| `wasters` | Space wasters, largest first, with each category's cleanup suggestion. Filters: `category`, `kind`, `olderThan`, `limit` |
+| `explain` | Why a path is or isn't reported: the rule that claims it, the reported folder it is inside, or the space wasters inside it |
+| `rescan` | Scans one folder again after a cleanup, updates the scan in memory, and returns the folder's size before and after and the change in the drive's free space |
+| `relocation_plan` | The `--move-to` steps as data: what can move to a `target` folder, and how |
+
+- **Every tool only reads.** They are marked read-only and not destructive, and the commands in their results are text for the user to review and run.
+- Results use the JSON report's field names: a space waster or a suggestion looks the same as in `--format json`.
+- Tools that read a scan take an optional `scanId`. Without it, tools given a path use the newest finished scan that holds it, and the others use the newest scan. The server keeps the last three scans.
+- Paths are absolute. On Windows either slash works, case doesn't matter, and 8.3 short names (`C:\Users\JOHNDO~1`) are expanded.
 
 ## Interactive Mode
 
