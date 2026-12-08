@@ -72,6 +72,8 @@ public class SpaceAnalyzer
         new WindowsUpgradeRule(),
         new CrashDumpRule(),
         .. PackageCacheRule.All,
+        // Last: any cache its tool tagged, once no specific rule has claimed it.
+        new TaggedCacheRule(),
     ];
 
     public AnalysisResult Analyze(TreeNode root)

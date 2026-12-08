@@ -441,6 +441,43 @@ public class SpaceAnalyzerTests
         Assert.Equal(200_000_000, tox.Size);
     }
 
+    private static TreeNode Tagged(TreeNode node, FolderMarkers markers = FolderMarkers.CacheDirTag)
+    {
+        node.Markers |= markers;
+        return node;
+    }
+
+    [Theory]
+    [InlineData("/repo/.pytest_cache")]
+    [InlineData("/repo/.mypy_cache")]
+    [InlineData("/data/packages/some-tool-cache")]
+    public void Analyze_DetectsFoldersTaggedAsCaches(string path)
+    {
+        var result = AnalyzeTree(DirNode("/r", Tagged(SizedDir(path, 80_000_000))));
+
+        var waster = Assert.Single(result.SpaceWasters);
+        Assert.Equal("Tagged Caches", waster.Category);
+        Assert.Equal("tagged-caches", waster.RuleId);
+    }
+
+    [Fact]
+    public void Analyze_CacheNamedFolderWithoutTag_IsNotATaggedCache()
+    {
+        var result = AnalyzeTree(DirNode("/r", SizedDir("/repo/.pytest_cache", 80_000_000)));
+
+        Assert.Empty(result.SpaceWasters);
+    }
+
+    [Fact]
+    public void Analyze_TaggedFolder_KeepsItsSpecificCategory()
+    {
+        var result = AnalyzeTree(DirNode("/r",
+            Tagged(DirNode("/r/crate", Tagged(SizedDir("/r/crate/target", 80_000_000))), FolderMarkers.CargoToml),
+            Tagged(SizedDir("/home/u/.cache/uv", 80_000_000))));
+
+        Assert.Equal(["Rust Build Output", "uv Cache"], result.SpaceWasters.Select(w => w.Category).Order());
+    }
+
     private static TreeNode FileNode(string fullPath, long size) => new()
     {
         Name = NameOf(fullPath),

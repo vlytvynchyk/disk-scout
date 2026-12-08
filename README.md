@@ -307,6 +307,7 @@ After scanning, use the interactive drill-down to explore directories:
 | Hibernation File | `hibernation-file` | review | `hiberfil.sys` (suggests `powercfg /h off`) |
 | Windows Upgrade Leftovers | `windows-upgrade-leftovers` | review | `Windows.old`, `$Windows.~BT`, `$Windows.~WS` |
 | Crash Dumps | `crash-dumps` | reclaimable | `MEMORY.DMP`, minidumps, crash dumps and error reports |
+| Tagged Caches | `tagged-caches` | reclaimable | Any other folder its tool tagged as a cache with a [`CACHEDIR.TAG`](https://bford.info/cachedir/) file (pytest, mypy, ruff, ...), wherever it is |
 
 The text report adds up the cleanup suggestions per kind: safe to reclaim, needs review, and shown for context.
 
