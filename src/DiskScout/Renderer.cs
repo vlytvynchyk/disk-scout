@@ -1,7 +1,8 @@
 namespace DiskScout;
 
 /// <param name="Levels">Folder levels shown in the tree: 1 lists the folder's children, 2 also their children, and so on.</param>
-public record RenderOptions(int Depth = 3, long MinimumSize = 1024 * 1024, bool NoColor = false, int Levels = 1);
+/// <param name="NotWrittenSince">Set by --older-than: the wasters list says so and shows each location's last write.</param>
+public record RenderOptions(int Depth = 3, long MinimumSize = 1024 * 1024, bool NoColor = false, int Levels = 1, DateTime? NotWrittenSince = null);
 
 public class Renderer
 {
@@ -271,9 +272,21 @@ public class Renderer
 
     public void RenderSpaceWasters(List<SpaceWaster> wasters)
     {
-        if (wasters.Count == 0) return;
+        var since = _options.NotWrittenSince is DateTime cutoff
+            ? $" with no writes since {cutoff.ToLocalTime():yyyy-MM-dd}"
+            : null;
 
-        _io.Out.WriteLine(Bold("  Space wasters found:"));
+        if (wasters.Count == 0)
+        {
+            if (since != null)
+            {
+                _io.Out.WriteLine($"  No space wasters{since}.");
+                _io.Out.WriteLine();
+            }
+            return;
+        }
+
+        _io.Out.WriteLine(Bold($"  Space wasters found{since}:"));
         _io.Out.WriteLine();
 
         var grouped = wasters
@@ -289,7 +302,10 @@ public class Renderer
 
             foreach (var w in group.OrderByDescending(w => w.Size).Take(5))
             {
-                _io.Out.WriteLine($"      {FormatSize(w.Size),10}  {Gray(w.Path)}");
+                var lastWrite = since == null ? ""
+                    : w.NewestWrite is DateTime written ? $"  (last write {written.ToLocalTime():yyyy-MM-dd})"
+                    : "  (empty)";
+                _io.Out.WriteLine($"      {FormatSize(w.Size),10}  {Gray(w.Path)}{lastWrite}");
             }
             if (count > 5)
                 _io.Out.WriteLine($"      {Gray($"... and {count - 5} more")}");

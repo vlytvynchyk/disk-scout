@@ -127,6 +127,9 @@ public class Scanner
                             IsSymlink = isSymlink
                         };
 
+                        if (!isSymlink)
+                            child.NoteWrite(subDir.LastWriteTimeUtc);
+
                         lock (node.Children) { node.Children.Add(child); }
 
                         if (!isSymlink && !excluded)
@@ -195,6 +198,7 @@ public class Scanner
                                 continue;
 
                             node.SummarizedDirectoryCount++;
+                            node.NoteWrite(subDir.LastWriteTimeUtc);
                             if (!IsSkipped(subDir))
                                 pending.Push(subDir);
                         }
@@ -254,9 +258,11 @@ public class Scanner
     {
         long size;
         FileAttributes attributes;
-        try { size = file.Length; attributes = file.Attributes; } catch { return; }
+        DateTime written;
+        try { size = file.Length; attributes = file.Attributes; written = file.LastWriteTimeUtc; } catch { return; }
 
         Interlocked.Increment(ref node.OwnFileCountBacking);
+        node.NoteWrite(written);
 
         if (IsCloudOnly(attributes))
         {
@@ -287,7 +293,8 @@ public class Scanner
                 FullPath = file.FullName,
                 IsDirectory = false,
                 OwnSize = size,
-                TotalSize = size
+                TotalSize = size,
+                OwnNewestWrite = written,
             };
             lock (node.Children) { node.Children.Add(fileNode); }
         }

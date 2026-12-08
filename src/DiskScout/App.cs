@@ -12,7 +12,8 @@ public sealed record AppOptions(
     string? OutputFile = null,
     string? Exclude = null,
     string Format = "text",
-    int? Levels = null);
+    int? Levels = null,
+    string? OlderThan = null);
 
 /// <summary>One run of DiskScout: scan, analyze, print, export, then the interactive drill-down.</summary>
 public static class App
@@ -28,6 +29,13 @@ public static class App
             return UsageError(io, $"--top-files must be 0 or more (got {options.TopFiles}).");
         if (options.Levels < 1)
             return UsageError(io, $"--levels must be 1 or more (got {options.Levels}).");
+        DateTime? notWrittenSince = null;
+        if (options.OlderThan != null)
+        {
+            if (!AgeParser.TryParseCutoff(options.OlderThan, DateTime.UtcNow, out var cutoff))
+                return UsageError(io, $"--older-than '{options.OlderThan}' is not an age. Use a whole number and a unit: 90d, 12w, 6m, 1y.");
+            notWrittenSince = cutoff;
+        }
 
         var json = options.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
         if (!json && !options.Format.Equals("text", StringComparison.OrdinalIgnoreCase))
@@ -68,7 +76,7 @@ public static class App
         var exclude = string.IsNullOrEmpty(options.Exclude)
             ? null
             : options.Exclude.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var settings = new ScanSettings(options.Depth, exclude, options.TopFiles);
+        var settings = new ScanSettings(options.Depth, exclude, options.TopFiles, new WasterFilter(notWrittenSince));
 
         // The drill-down needs a person at a terminal: with stdin or stdout redirected (a script,
         // an agent, a pipe) it would only print a prompt that nobody answers.
@@ -76,7 +84,7 @@ public static class App
         var interactive = !json && !options.NoInteractive && !io.IsInputRedirected && !io.IsOutputRedirected;
 
         var useColor = ColorPolicy.UseColor(options.NoColor, io);
-        var renderer = new Renderer(new RenderOptions(options.Depth, minSize, NoColor: !useColor, Levels: options.Levels ?? 1), io);
+        var renderer = new Renderer(new RenderOptions(options.Depth, minSize, NoColor: !useColor, Levels: options.Levels ?? 1, NotWrittenSince: notWrittenSince), io);
         var exportOptions = new ExportOptions(TreeLevels: options.Levels ?? 3, MinSize: minSize);
 
         // With --format json, stdout carries the JSON document and nothing else; notes go to stderr.

@@ -4,7 +4,8 @@ namespace DiskScout;
 /// <param name="Depth">Folder levels kept in the tree (see <see cref="ScanOptions.MaxDepth"/>).</param>
 /// <param name="Exclude">Folder names that are listed but not read.</param>
 /// <param name="TopFiles">How many of the largest files to keep.</param>
-public sealed record ScanSettings(int Depth = 50, IReadOnlyCollection<string>? Exclude = null, int TopFiles = 20);
+/// <param name="Filter">Which space wasters to report.</param>
+public sealed record ScanSettings(int Depth = 50, IReadOnlyCollection<string>? Exclude = null, int TopFiles = 20, WasterFilter? Filter = null);
 
 /// <summary>
 /// Everything one scan found: the tree, the analysis, the drive and what the scan couldn't see.
@@ -59,7 +60,7 @@ public static class ScanRunner
         }
         var complete = !ct.IsCancellationRequested;
 
-        var analysis = new SpaceAnalyzer(settings.TopFiles).Analyze(root);
+        var analysis = new SpaceAnalyzer(settings.TopFiles, filter: settings.Filter).Analyze(root);
         clock.Stop();
 
         var drive = DriveSnapshot.TryCapture(path);

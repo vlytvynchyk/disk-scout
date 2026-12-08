@@ -66,6 +66,7 @@ public static class Exporter
             Depth = scan.Settings.Depth,
             Excluded = scan.Settings.Exclude?.ToList() ?? [],
             DirectoriesScanned = scan.DirectoriesScanned,
+            NotWrittenSince = Utc(scan.Settings.Filter?.NotWrittenSince),
         },
         Drive = scan?.Drive is { } d ? new JsonDrive(d.Name, d.Format, d.TotalBytes, d.FreeBytes, d.UsedBytes) : null,
         Coverage = scan == null ? null : new JsonCoverage
@@ -103,6 +104,7 @@ public static class Exporter
                 Kind = w.Kind,
                 Path = w.Path,
                 Size = w.Size,
+                NewestWrite = Utc(w.NewestWrite),
                 Description = w.Description,
             })
             .ToList(),
@@ -155,6 +157,7 @@ public static class Exporter
             Name = node.Name,
             Path = node.FullPath,
             Size = node.TotalSize,
+            NewestWrite = Utc(node.NewestWrite),
             File = !node.IsDirectory,
             Files = node.IsDirectory ? node.FileCount : 0,
             Dirs = node.DirectoryCount,
@@ -166,6 +169,9 @@ public static class Exporter
             Children = children,
         };
     }
+
+    private static DateTimeOffset? Utc(DateTime? utc) =>
+        utc is DateTime t ? new DateTimeOffset(DateTime.SpecifyKind(t, DateTimeKind.Utc)) : null;
 
     private static string ToolVersion { get; } =
         typeof(Exporter).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion

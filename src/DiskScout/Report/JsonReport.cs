@@ -51,6 +51,9 @@ public sealed record JsonScan
     public int Depth { get; init; }
     public List<string> Excluded { get; init; } = [];
     public long DirectoriesScanned { get; init; }
+
+    /// <summary>From --older-than: only wasters with no write since this time are listed.</summary>
+    public DateTimeOffset? NotWrittenSince { get; init; }
 }
 
 public sealed record JsonDrive(string Name, string Format, long TotalBytes, long FreeBytes, long UsedBytes);
@@ -82,6 +85,9 @@ public sealed record JsonTreeNode
     public string Name { get; init; } = "";
     public string Path { get; init; } = "";
     public long Size { get; init; }
+
+    /// <summary>The newest last-write time of anything in it (UTC); missing when it holds nothing.</summary>
+    public DateTimeOffset? NewestWrite { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool File { get; init; }
@@ -133,6 +139,7 @@ public sealed record JsonSpaceWaster
     public WasterKind Kind { get; init; }
     public string Path { get; init; } = "";
     public long Size { get; init; }
+    public DateTimeOffset? NewestWrite { get; init; }
     public string? Description { get; init; }
 }
 

@@ -203,6 +203,31 @@ public class AppTests : IDisposable
         Assert.Contains("    inner/", _out.ToString());
     }
 
+    [Theory]
+    [InlineData("90")]
+    [InlineData("3 months")]
+    public async Task Run_BadOlderThan_ExitsTwo(string olderThan)
+    {
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, OlderThan: olderThan));
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Contains("--older-than", _err.ToString());
+        Assert.Equal("", _out.ToString());
+    }
+
+    [Fact]
+    public async Task Run_FormatJson_HasNewestWriteAndTheCutoff()
+    {
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, Format: "json", OlderThan: "30d"));
+
+        Assert.Equal(0, exit);
+        using var doc = System.Text.Json.JsonDocument.Parse(_out.ToString());
+        var cutoff = doc.RootElement.GetProperty("scan").GetProperty("notWrittenSince").GetDateTimeOffset();
+        Assert.InRange(cutoff, DateTimeOffset.UtcNow.AddDays(-31), DateTimeOffset.UtcNow.AddDays(-29));
+        var newest = doc.RootElement.GetProperty("tree").GetProperty("newestWrite").GetDateTimeOffset();
+        Assert.InRange(newest, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddMinutes(1)); // the file was just written
+    }
+
     [Fact]
     public void ScanCancellation_StopsOnlyARunningScan()
     {

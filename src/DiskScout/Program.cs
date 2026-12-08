@@ -61,11 +61,15 @@ var levelsOption = new Option<int?>(
     ["--levels", "-l"],
     "Folder levels to show in the tree (default: 1 for text, 3 for JSON)");
 
+var olderThanOption = new Option<string?>(
+    ["--older-than"],
+    "Report only space wasters with no write in this long: 90d, 12w, 6m, 1y");
+
 var rootCommand = new RootCommand("Disk Usage Analyzer - Find what's eating your disk space")
 {
     pathOption, depthOption, minSizeOption, topFilesOption,
     suggestOption, noSuggestOption, noInteractiveOption, noColorOption, outputOption, excludeOption,
-    formatOption, levelsOption
+    formatOption, levelsOption, olderThanOption
 };
 
 rootCommand.SetHandler(async (context) =>
@@ -82,7 +86,8 @@ rootCommand.SetHandler(async (context) =>
         OutputFile: parse.GetValueForOption(outputOption),
         Exclude: parse.GetValueForOption(excludeOption),
         Format: parse.GetValueForOption(formatOption) ?? "text",
-        Levels: parse.GetValueForOption(levelsOption));
+        Levels: parse.GetValueForOption(levelsOption),
+        OlderThan: parse.GetValueForOption(olderThanOption));
 
     // Don't use context.GetCancellationToken(): it swallows every Ctrl+C. See ScanCancellation.
     using var cancellation = new ScanCancellation();

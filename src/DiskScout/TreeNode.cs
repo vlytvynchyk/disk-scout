@@ -53,6 +53,36 @@ public class TreeNode
     /// <summary><see cref="OwnCloudOnlySize"/> of this folder and everything below it.</summary>
     public long CloudOnlySize { get; set; }
 
+    /// <summary>UTC ticks behind <see cref="OwnNewestWrite"/>; 0 when nothing was seen. Updated by the parallel scan.</summary>
+    public long OwnNewestWriteTicks;
+
+    /// <summary>
+    /// The newest last-write time (UTC) of the files and subfolders directly in this folder (for a
+    /// file node, its own). A folder's last-write time changes when entries are added, removed or
+    /// renamed in it.
+    /// </summary>
+    public DateTime? OwnNewestWrite
+    {
+        get => Interlocked.Read(ref OwnNewestWriteTicks) is var ticks and > 0 ? new DateTime(ticks, DateTimeKind.Utc) : null;
+        set => Interlocked.Exchange(ref OwnNewestWriteTicks, value?.Ticks ?? 0);
+    }
+
+    /// <summary>The newest last-write time (UTC) in this folder and everything below it; null when it holds nothing.</summary>
+    public DateTime? NewestWrite { get; set; }
+
+    /// <summary>Keeps <paramref name="utc"/> in <see cref="OwnNewestWrite"/> if it is newer. Safe to call from several threads.</summary>
+    public void NoteWrite(DateTime utc)
+    {
+        var ticks = utc.Ticks;
+        var current = Interlocked.Read(ref OwnNewestWriteTicks);
+        while (ticks > current)
+        {
+            var seen = Interlocked.CompareExchange(ref OwnNewestWriteTicks, ticks, current);
+            if (seen == current) return;
+            current = seen;
+        }
+    }
+
     public Dictionary<string, long> FilesByExtension { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public void ComputeTotals()
@@ -61,16 +91,22 @@ public class TreeNode
         {
             if (child.IsDirectory && !child.IsSymlink)
                 child.ComputeTotals();
+            else if (!child.IsDirectory)
+                child.NewestWrite = child.OwnNewestWrite;
         }
 
         TotalSize = OwnSize;
         FileCount = OwnFileCount;
         DirectoryCount = SummarizedDirectoryCount;
         CloudOnlySize = OwnCloudOnlySize;
+        NewestWrite = OwnNewestWrite;
 
         foreach (var child in Children)
         {
             if (child.IsSymlink) continue;
+
+            if (child.NewestWrite > NewestWrite || (NewestWrite == null && child.NewestWrite != null))
+                NewestWrite = child.NewestWrite;
 
             TotalSize += child.TotalSize;
             if (child.IsDirectory)

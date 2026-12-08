@@ -6,6 +6,9 @@ public record SpaceWaster(string Category, string Path, long Size, string Descri
 {
     public string RuleId { get; init; } = RuleIds.FromCategory(Category);
     public WasterKind Kind { get; init; } = WasterKind.Reclaimable;
+
+    /// <summary>The newest last-write time (UTC) of anything in the location; null when it is empty.</summary>
+    public DateTime? NewestWrite { get; init; }
 }
 
 public record CleanupSuggestion(string Category, string Action, long PotentialSavings, string Command)
@@ -35,14 +38,16 @@ public class SpaceAnalyzer
     private readonly IReadOnlyList<ISpaceWasterRule> _rules;
     private readonly ISpaceWasterRule[] _directoryRules;
     private readonly ISpaceWasterRule[] _fileRules;
+    private readonly WasterFilter _filter;
 
     private readonly PriorityQueue<LargestFile, long> _largestFiles = new();
     private readonly List<SpaceWaster> _wasters = [];
     private readonly Dictionary<string, long> _categoryTotals = new(StringComparer.OrdinalIgnoreCase);
 
-    public SpaceAnalyzer(int topFilesCount = 20, IReadOnlyList<ISpaceWasterRule>? rules = null)
+    public SpaceAnalyzer(int topFilesCount = 20, IReadOnlyList<ISpaceWasterRule>? rules = null, WasterFilter? filter = null)
     {
         _topFilesCount = topFilesCount;
+        _filter = filter ?? new WasterFilter();
         _rules = rules ?? DefaultRules;
         _directoryRules = _rules.Where(r => r.Target.HasFlag(RuleTarget.Directory)).ToArray();
         _fileRules = _rules.Where(r => r.Target.HasFlag(RuleTarget.File)).ToArray();
@@ -129,7 +134,9 @@ public class SpaceAnalyzer
         {
             if (rule.Matches(node))
             {
-                AddWaster(rule, node);
+                // Claimed either way: what the filter leaves out still hides what is inside it.
+                if (_filter.Includes(node))
+                    AddWaster(rule, node);
                 return true;
             }
         }
@@ -142,6 +149,7 @@ public class SpaceAnalyzer
         {
             RuleId = rule.Id,
             Kind = rule.Kind,
+            NewestWrite = node.NewestWrite,
         });
 
         if (_categoryTotals.TryGetValue(rule.Category, out var existing))
