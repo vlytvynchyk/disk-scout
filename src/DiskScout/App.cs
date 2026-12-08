@@ -91,7 +91,7 @@ public static class App
                 return UsageError(io, $"--compare file '{options.Compare}' is not a DiskScout JSON report: {e.Message}");
             }
             if (before is not { SchemaVersion: >= 2, Tree: not null })
-                return UsageError(io, $"--compare needs a JSON report of DiskScout 26.12.1 or later (schema version 2), saved with --output before.json or --format json; '{options.Compare}' isn't one.");
+                return UsageError(io, $"--compare needs a JSON report with schemaVersion 2, saved by this version of DiskScout or a later one with --output before.json or --format json; '{options.Compare}' isn't one.");
         }
 
         // Determine what to scan
