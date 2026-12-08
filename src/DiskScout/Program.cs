@@ -77,7 +77,7 @@ var compareOption = new Option<string?>(
     ["--compare"],
     "Compare with a JSON report saved earlier (--output before.json): what changed and how much space came back. Without --path, scans the same folder again");
 
-var rootCommand = new RootCommand("Disk Usage Analyzer - Find what's eating your disk space")
+var rootCommand = new RootCommand("Disk Usage Analyzer - Find what's eating your disk space. Scripts and AI agents: use --format json, see https://github.com/vlytvynchyk/disk-scout#for-scripts-and-ai-agents")
 {
     pathOption, depthOption, minSizeOption, topFilesOption,
     suggestOption, noSuggestOption, noInteractiveOption, noColorOption, outputOption, excludeOption,

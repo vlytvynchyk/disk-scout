@@ -13,7 +13,10 @@ Fast disk usage analyzer with visual breakdown, space waster detection, and clea
 
 - Parallel directory scanning for fast analysis
 - Color-coded visual bar charts in the terminal
-- Interactive drill-down navigation
+- Interactive drill-down navigation, or several folder levels at once (`--levels`)
+- Finds build output and caches untouched for months (`--older-than`)
+- Measures a cleanup: compares a scan with a saved report, down to the drive's free space (`--compare`)
+- JSON on stdout for scripts and AI agents (`--format json`), with a versioned schema
 - Identifies common space wasters: `node_modules`, `bin/obj`, `.git`, package-manager caches (npm, pnpm, Yarn, pip, uv, NuGet, Gradle, Maven, Go, Cargo), browser caches, temp files, Docker and WSL disks, Python venvs, and more
 - Spots reclaimable Windows system files: `hiberfil.sys`, `Windows.old`, crash dumps
 - Says what a scan couldn't see: folders it couldn't read (run as Administrator to include them) and, for a whole drive, how much of the used space isn't in the scan
@@ -233,6 +236,40 @@ $ diskscout --path C:\
 | 0 | The scan ran. A scan stopped with Ctrl+C also exits 0, after showing partial results. |
 | 1 | Run-time error, such as a path that doesn't exist |
 | 2 | Wrong command line: an unknown option, or a value DiskScout can't use (`--min-size 10XB`, a negative `--depth`) |
+
+## For scripts and AI agents
+
+```bash
+diskscout --path <folder> --format json
+```
+
+- **stdout holds one JSON document and nothing else.** Progress, notes and errors go to stderr. There's no prompt and no colour. Without `--path`, on a system with no current drive, every fixed drive is scanned and stdout holds a JSON array of reports.
+- **Check the exit code** first (see [Exit codes](#exit-codes)). On 1 or 2, stdout is empty and stderr says why.
+- **A whole drive takes a minute or more.** Scan the folder you care about when you can. Use `--exclude` to skip folders; `--depth` and `--levels` only limit how much of the tree is listed, not what is read.
+- **DiskScout never deletes anything.** `suggestions[].command` is text for a person to read and run; `requiresAdmin` says when it needs an elevated shell.
+- **To check what a cleanup freed,** save `--output before.json` first. Afterwards run `diskscout --compare before.json --format json` and read `comparison.drive.freeChange`: the drive's free space is what counts, since the scanned totals are logical sizes.
+
+### JSON report (schema version 2)
+
+Sizes are in bytes and times in ISO 8601. A field with no value is left out.
+
+| Field | What it holds |
+|---|---|
+| `schemaVersion` | `2`. Version 2 only adds fields to version 1 (26.12.0 and earlier), which has no `schemaVersion` |
+| `tool` | `name`, `version` |
+| `scan` | `path`, `startedAt`, `durationMs`, `complete` (false after Ctrl+C: the numbers are partial), `elevated`, `depth`, `excluded`, `directoriesScanned`, and the filters `notWrittenSince` (`--older-than`) and `categories` (`--category`) when given |
+| `drive` | `name`, `format` (NTFS, ReFS, ...), `totalBytes`, `freeBytes`, `usedBytes` |
+| `coverage` | `scannedBytes`; for a whole drive, `usedBytes` and `unaccountedBytes` (used space the scan didn't count); `cloudOnlyBytes` (online-only files, in no total); `sharesBlocks` (ReFS: block-cloned copies share space); `unreadableCount` and `unreadable` (folders that couldn't be read, so their contents are in no total) |
+| `path`, `totalSize`, `fileCount`, `directoryCount` | The scanned folder's totals |
+| `tree` | The folder, `--levels` deep (default 3): `name`, `path`, `size`, `newestWrite`, `files`, `dirs`, `children`, and `file`, `denied`, `link`, `truncated` when true. Children under `--min-size` are added up in `otherSize` and `otherCount` |
+| `topDirectories` | The 50 largest subfolders: `path`, `size` |
+| `largestFiles` | The largest files of 100 MB or more (`--top-files`): `path`, `size` |
+| `fileTypes` | The 30 largest file types: `extension`, `size` |
+| `spaceWasters` | Every location found: `category`, `ruleId`, `kind`, `path`, `size`, `newestWrite`, `description` |
+| `suggestions` | One per category of 50 MB or more: `category`, `ruleId`, `kind`, `action`, `potentialSavings`, `command`, `requiresAdmin` |
+| `comparison` | With `--compare`: `beforeStartedAt`, `drive` (`freeBefore`, `freeAfter`, `freeChange`), `totalBefore`, `totalAfter`, `totalChange`, `changes` (`path`, `before`, `after`, `change`, `status`: `changed`, `deleted` or `new`), `categories` (`category`, `ruleId`, `before`, `after`, `change`, `locationsBefore`, `locationsAfter`) |
+
+`kind` says what deleting a location means: `reclaimable` (it downloads or rebuilds on demand), `review` (decide case by case) or `info` (shown for context). In this version every rule is `reclaimable`.
 
 ## Interactive Mode
 
