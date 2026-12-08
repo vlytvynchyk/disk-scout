@@ -16,6 +16,8 @@ public class AppTests : IDisposable
     public void Dispose()
     {
         try { Directory.Delete(_tempDir, true); } catch { }
+        foreach (var file in _cleanup)
+            try { File.Delete(file); } catch { }
     }
 
     private async Task<int> RunAsync(AppOptions options, string input = "")
@@ -262,6 +264,88 @@ public class AppTests : IDisposable
         using var doc = System.Text.Json.JsonDocument.Parse(_out.ToString());
         var categories = doc.RootElement.GetProperty("scan").GetProperty("categories");
         Assert.Equal(["node-modules", "docker"], categories.EnumerateArray().Select(c => c.GetString()));
+    }
+
+    /// <summary>A file outside the scanned folder, deleted with the test's folder.</summary>
+    private string SavedReportPath()
+    {
+        var saved = _tempDir + "-before.json";
+        _cleanup.Add(saved);
+        return saved;
+    }
+
+    private readonly List<string> _cleanup = [];
+
+    [Fact]
+    public async Task Run_Compare_ShowsWhatChangedSinceTheSavedReport()
+    {
+        var saved = SavedReportPath();
+        Assert.Equal(0, await RunAsync(new AppOptions(Path: _tempDir, Format: "json", OutputFile: saved)));
+        File.Delete(Path.Combine(_tempDir, "sub", "data.bin"));
+        _out.GetStringBuilder().Clear();
+
+        // No --path: the saved report says what to scan.
+        var exit = await RunAsync(new AppOptions(Compare: saved, Format: "json"));
+
+        Assert.Equal(0, exit);
+        using var doc = System.Text.Json.JsonDocument.Parse(_out.ToString());
+        var comparison = doc.RootElement.GetProperty("comparison");
+        Assert.Equal(-2 * 1024 * 1024, comparison.GetProperty("totalChange").GetInt64());
+        var change = comparison.GetProperty("changes")[0];
+        Assert.Equal(Path.Combine(_tempDir, "sub"), change.GetProperty("path").GetString());
+        Assert.Equal("changed", change.GetProperty("status").GetString());
+        Assert.True(comparison.TryGetProperty("drive", out _));
+    }
+
+    [Fact]
+    public async Task Run_Compare_PrintsChangesInText()
+    {
+        var saved = SavedReportPath();
+        Assert.Equal(0, await RunAsync(new AppOptions(Path: _tempDir, NoInteractive: true, OutputFile: saved)));
+        File.Delete(Path.Combine(_tempDir, "sub", "data.bin"));
+        _out.GetStringBuilder().Clear();
+
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, NoColor: true, Compare: saved));
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Changes since the scan of", _out.ToString());
+        Assert.Contains("-2.0 MB    sub", _out.ToString());
+    }
+
+    [Fact]
+    public async Task Run_CompareMissingFile_ExitsOne()
+    {
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, Compare: Path.Combine(_tempDir, "nope.json")));
+
+        Assert.Equal(ExitCodes.Error, exit);
+        Assert.Contains("does not exist", _err.ToString());
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{\"path\": \"C:\\\\x\", \"totalSize\": 1}")] // a version 1 report
+    public async Task Run_CompareWithUnusableReport_ExitsTwo(string content)
+    {
+        var saved = SavedReportPath();
+        File.WriteAllText(saved, content);
+
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, Compare: saved));
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Contains("--compare", _err.ToString());
+        Assert.Equal("", _out.ToString());
+    }
+
+    [Fact]
+    public async Task Run_CompareOfAnotherFolder_ExitsTwo()
+    {
+        var saved = SavedReportPath();
+        Assert.Equal(0, await RunAsync(new AppOptions(Path: Path.Combine(_tempDir, "sub"), Format: "json", OutputFile: saved)));
+
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, Compare: saved));
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Contains("same folder", _err.ToString());
     }
 
     [Fact]

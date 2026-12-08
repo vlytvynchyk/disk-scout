@@ -111,6 +111,67 @@ public class Renderer
         _io.Out.WriteLine(Yellow($"  {unreadable.Count:N0} {folders} couldn't be read, so their contents are missing from the totals:") + $" {list}.{hint}");
     }
 
+    /// <summary>
+    /// What changed since a saved report (--compare): free space on the drive, the scanned total,
+    /// the biggest changes as a tree as deep as the saved report goes, and the space-waster categories.
+    /// </summary>
+    public void RenderComparison(Comparison comparison, string beforeFile, bool sharesBlocks = false)
+    {
+        var when = comparison.BeforeStartedAt is DateTimeOffset t ? $"the scan of {t.ToLocalTime():yyyy-MM-dd HH:mm}" : "the saved scan";
+        _io.Out.WriteLine();
+        _io.Out.WriteLine(Bold($"  Changes since {when} ({beforeFile}):"));
+        _io.Out.WriteLine();
+
+        if (comparison.Drive is { } drive)
+            _io.Out.WriteLine($"    {"Free space on " + drive.Name,-20}  {ColorFreed(FormatChange(drive.Change).PadLeft(11), drive.Change)}  ({FormatSize(drive.FreeBefore)} -> {FormatSize(drive.FreeAfter)})");
+        _io.Out.WriteLine($"    {"Scanned total",-20}  {ColorFreed(FormatChange(comparison.TotalChange).PadLeft(11), -comparison.TotalChange)}  ({FormatSize(comparison.TotalBefore)} -> {FormatSize(comparison.TotalAfter)})");
+        if (sharesBlocks)
+            _io.Out.WriteLine("    On ReFS, free space can change by less than the totals: block-cloned copies share disk space.");
+
+        _io.Out.WriteLine();
+        if (!comparison.Tree.Children.Any(c => Math.Abs(c.Change) >= comparison.MinimumChange))
+        {
+            _io.Out.WriteLine($"    No folder or file changed by {FormatSize(comparison.MinimumChange)} or more.");
+        }
+        else
+        {
+            _io.Out.WriteLine(Bold("    Biggest changes:"));
+            _io.Out.WriteLine($"    {ColorFreed(FormatChange(comparison.TotalChange).PadLeft(11), -comparison.TotalChange)}  {comparison.Tree.Path}");
+            RenderChangeChildren(comparison.Tree, comparison.MinimumChange, level: 1);
+        }
+
+        if (comparison.Categories.Count > 0)
+        {
+            _io.Out.WriteLine();
+            _io.Out.WriteLine(Bold("    Space wasters by category:"));
+            foreach (var c in comparison.Categories)
+                _io.Out.WriteLine($"    {ColorFreed(FormatChange(c.Change).PadLeft(11), -c.Change)}  {c.Category}  ({c.LocationsBefore} -> {Count(c.LocationsAfter, "location", "locations")})");
+        }
+        _io.Out.WriteLine();
+    }
+
+    private void RenderChangeChildren(ChangeNode node, long minimumChange, int level)
+    {
+        foreach (var child in node.Children.Where(c => Math.Abs(c.Change) >= minimumChange).Take(SubLevelItems))
+        {
+            var status = child.Status switch
+            {
+                ChangeStatus.Deleted => Gray("  (deleted)"),
+                ChangeStatus.New => Gray("  (new)"),
+                _ => "",
+            };
+            _io.Out.WriteLine($"    {ColorFreed(FormatChange(child.Change).PadLeft(11), -child.Change)}  {Indent(level)}{child.Name}{status}");
+            RenderChangeChildren(child, minimumChange, level + 1);
+        }
+    }
+
+    /// <summary>"+1.5 GB", "-200.0 MB", "0 B".</summary>
+    public static string FormatChange(long change) =>
+        (change > 0 ? "+" : change < 0 ? "-" : "") + FormatSize(Math.Abs(change));
+
+    /// <summary>Green when <paramref name="freed"/> is positive (space came back), yellow when negative.</summary>
+    private string ColorFreed(string s, long freed) => freed > 0 ? Green(s) : freed < 0 ? Yellow(s) : s;
+
     public void RenderTree(TreeNode node, int maxItems = 25)
     {
         _io.Out.WriteLine();

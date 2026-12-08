@@ -1,3 +1,6 @@
+using System.Text.Json;
+using DiskScout.Report;
+
 namespace DiskScout;
 
 /// <summary>The command-line options, as parsed by <c>Program.cs</c>.</summary>
@@ -15,7 +18,8 @@ public sealed record AppOptions(
     int? Levels = null,
     string? OlderThan = null,
     string? Category = null,
-    string? WastersLimit = null);
+    string? WastersLimit = null,
+    string? Compare = null);
 
 /// <summary>One run of DiskScout: scan, analyze, print, export, then the interactive drill-down.</summary>
 public static class App
@@ -70,9 +74,39 @@ public static class App
             };
         }
 
+        JsonReport? before = null;
+        if (options.Compare != null)
+        {
+            if (!File.Exists(options.Compare))
+            {
+                io.Err.WriteLine($"Error: --compare file '{options.Compare}' does not exist.");
+                return ExitCodes.Error;
+            }
+            try
+            {
+                before = JsonSerializer.Deserialize<JsonReport>(File.ReadAllText(options.Compare), Exporter.JsonOptions);
+            }
+            catch (JsonException e)
+            {
+                return UsageError(io, $"--compare file '{options.Compare}' is not a DiskScout JSON report: {e.Message}");
+            }
+            if (before is not { SchemaVersion: >= 2, Tree: not null })
+                return UsageError(io, $"--compare needs a JSON report of DiskScout 26.12.1 or later (schema version 2), saved with --output before.json or --format json; '{options.Compare}' isn't one.");
+        }
+
         // Determine what to scan
         var scanPaths = new List<string>();
-        if (!string.IsNullOrEmpty(options.Path))
+        if (string.IsNullOrEmpty(options.Path) && before != null)
+        {
+            // --compare without --path scans the folder the saved report is of.
+            if (!Directory.Exists(before.Path))
+            {
+                io.Err.WriteLine($"Error: Path '{before.Path}' of the --compare report does not exist.");
+                return ExitCodes.Error;
+            }
+            scanPaths.Add(before.Path);
+        }
+        else if (!string.IsNullOrEmpty(options.Path))
         {
             if (!Directory.Exists(options.Path))
             {
@@ -91,6 +125,9 @@ public static class App
                 scanPaths.AddRange(Scanner.GetFixedDrives());
         }
 
+        if (before != null && !ReportComparer.SamePath(before.Path, scanPaths[0]))
+            return UsageError(io, $"--compare: the report is of '{before.Path}', not '{scanPaths[0]}'. Compare two scans of the same folder, or leave out --path.");
+
         var exclude = SplitList(options.Exclude);
         var settings = new ScanSettings(options.Depth, exclude, options.TopFiles, new WasterFilter(notWrittenSince, categories));
 
@@ -106,6 +143,7 @@ public static class App
         // With --format json, stdout carries the JSON document and nothing else; notes go to stderr.
         var notes = json ? io.Err : io.Out;
         var reports = new List<ScanReport>();
+        var comparisons = new List<Comparison?>();
 
         foreach (var scanPath in scanPaths)
         {
@@ -133,6 +171,8 @@ public static class App
 
             renderer.ClearProgress();
             reports.Add(report);
+            var comparison = before != null ? ReportComparer.Build(before, report, minSize) : null;
+            comparisons.Add(comparison);
 
             if (json)
             {
@@ -145,13 +185,13 @@ public static class App
                 if (cancelled)
                     io.Out.WriteLine("  Scan cancelled - showing partial results.");
 
-                RenderText(renderer, report, options.Suggest);
+                RenderText(renderer, report, options.Suggest, comparison, options.Compare);
             }
 
             if (exportFormat != ExportFormat.None && !string.IsNullOrEmpty(options.OutputFile))
             {
                 using (var writer = new StreamWriter(options.OutputFile))
-                    Exporter.Export(exportFormat, writer, report, exportOptions);
+                    Exporter.Export(exportFormat, writer, report, exportOptions, comparison);
                 notes.WriteLine($"  Results exported to {options.OutputFile}");
             }
 
@@ -163,16 +203,18 @@ public static class App
         }
 
         if (json)
-            WriteJson(io.Out, reports, exportOptions);
+            WriteJson(io.Out, reports, comparisons, exportOptions);
 
         return ExitCodes.Success;
     }
 
-    private static void RenderText(Renderer renderer, ScanReport report, bool suggest)
+    private static void RenderText(Renderer renderer, ScanReport report, bool suggest, Comparison? comparison, string? compareFile)
     {
         var result = report.Analysis;
 
         renderer.RenderHeader(report.Path, report.Root, report.Coverage);
+        if (comparison != null)
+            renderer.RenderComparison(comparison, compareFile!, report.Coverage.SharesBlocks);
         renderer.RenderTree(report.Root);
 
         if (result.FileTypeDistribution.Count > 0)
@@ -189,11 +231,11 @@ public static class App
     }
 
     /// <summary>One document for one scan; a JSON array when several drives were scanned.</summary>
-    private static void WriteJson(TextWriter output, List<ScanReport> reports, ExportOptions exportOptions)
+    private static void WriteJson(TextWriter output, List<ScanReport> reports, List<Comparison?> comparisons, ExportOptions exportOptions)
     {
         if (reports.Count == 1)
         {
-            Exporter.Export(ExportFormat.Json, output, reports[0], exportOptions);
+            Exporter.Export(ExportFormat.Json, output, reports[0], exportOptions, comparisons[0]);
         }
         else
         {
@@ -201,7 +243,7 @@ public static class App
             for (int i = 0; i < reports.Count; i++)
             {
                 if (i > 0) output.Write(',');
-                Exporter.Export(ExportFormat.Json, output, reports[i], exportOptions);
+                Exporter.Export(ExportFormat.Json, output, reports[i], exportOptions, comparisons[i]);
             }
             output.Write(']');
         }

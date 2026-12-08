@@ -67,6 +67,10 @@ diskscout --path D:\repos --older-than 3m --no-interactive
 # Every NuGet and npm cache location, not only the five largest
 diskscout --category nuget-cache,npm-cache --wasters-limit all --no-interactive
 
+# Measure a cleanup: save a report, clean up, then compare (scans the same folder again)
+diskscout --path D:\ --no-interactive --output before.json
+diskscout --compare before.json --no-interactive
+
 # Print JSON instead of the text report (for scripts and AI agents)
 diskscout --path C:\ --format json
 ```
@@ -217,6 +221,7 @@ $ diskscout --path C:\
 | `--older-than` | | | Report only space wasters with no write in this long: `90d`, `12w`, `6m`, `1y`. A location counts as written when any file or folder in it was written, created or renamed |
 | `--category` | `-c` | | Report only these space wasters: comma-separated ids or category names from [Space Wasters Detected](#space-wasters-detected) |
 | `--wasters-limit` | `-w` | 5 | Locations listed per space-waster category in the text report: a number, or `all`. The JSON report always lists all |
+| `--compare` | | | Compare with a JSON report saved earlier: the change in the drive's free space and in the scanned total, the biggest changes as a tree, and the change per space-waster category. Without `--path`, scans the folder the report is of. The report must come from 26.12.1 or later |
 | `--format` | `-f` | text | What goes to stdout: `text`, or `json`. With `json`, stdout holds one JSON document and nothing else, there's no drill-down, and notes go to stderr |
 | `--no-interactive` | | false | Disable interactive drill-down. It is also skipped when the input or output is redirected |
 | `--no-color` | | false | Disable color output. Color is also off when `NO_COLOR` is set or the output is redirected to a file or pipe |

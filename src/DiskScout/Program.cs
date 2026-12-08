@@ -73,11 +73,15 @@ var wastersLimitOption = new Option<string?>(
     ["--wasters-limit", "-w"],
     "Locations listed per space-waster category in the text report: a number, or all (default: 5; JSON lists all)");
 
+var compareOption = new Option<string?>(
+    ["--compare"],
+    "Compare with a JSON report saved earlier (--output before.json): what changed and how much space came back. Without --path, scans the same folder again");
+
 var rootCommand = new RootCommand("Disk Usage Analyzer - Find what's eating your disk space")
 {
     pathOption, depthOption, minSizeOption, topFilesOption,
     suggestOption, noSuggestOption, noInteractiveOption, noColorOption, outputOption, excludeOption,
-    formatOption, levelsOption, olderThanOption, categoryOption, wastersLimitOption
+    formatOption, levelsOption, olderThanOption, categoryOption, wastersLimitOption, compareOption
 };
 
 rootCommand.SetHandler(async (context) =>
@@ -97,7 +101,8 @@ rootCommand.SetHandler(async (context) =>
         Levels: parse.GetValueForOption(levelsOption),
         OlderThan: parse.GetValueForOption(olderThanOption),
         Category: parse.GetValueForOption(categoryOption),
-        WastersLimit: parse.GetValueForOption(wastersLimitOption));
+        WastersLimit: parse.GetValueForOption(wastersLimitOption),
+        Compare: parse.GetValueForOption(compareOption));
 
     // Don't use context.GetCancellationToken(): it swallows every Ctrl+C. See ScanCancellation.
     using var cancellation = new ScanCancellation();

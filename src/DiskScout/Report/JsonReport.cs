@@ -32,7 +32,35 @@ public sealed record JsonReport
     /// <summary>Every location found, not only the largest ones.</summary>
     public List<JsonSpaceWaster> SpaceWasters { get; init; } = [];
     public List<JsonSuggestion> Suggestions { get; init; } = [];
+
+    /// <summary>With --compare: what changed since the saved report.</summary>
+    public JsonComparison? Comparison { get; init; }
 }
+
+public sealed record JsonComparison
+{
+    /// <summary>When the saved scan started.</summary>
+    public DateTimeOffset? BeforeStartedAt { get; init; }
+
+    /// <summary>Free space on the drive in both scans; missing when the saved report has none for this drive.</summary>
+    public JsonDriveChange? Drive { get; init; }
+
+    public long TotalBefore { get; init; }
+    public long TotalAfter { get; init; }
+    public long TotalChange { get; init; }
+
+    /// <summary>Folders and files of the saved tree (and new ones next to them) that changed by at least --min-size, largest change first.</summary>
+    public List<JsonPathChange> Changes { get; init; } = [];
+
+    /// <summary>Space-waster categories whose size or number of locations changed.</summary>
+    public List<JsonCategoryChange> Categories { get; init; } = [];
+}
+
+public sealed record JsonDriveChange(string Name, long FreeBefore, long FreeAfter, long FreeChange);
+
+public sealed record JsonPathChange(string Path, long Before, long After, long Change, ChangeStatus Status);
+
+public sealed record JsonCategoryChange(string Category, string? RuleId, long Before, long After, long Change, int LocationsBefore, int LocationsAfter);
 
 public sealed record JsonTool(string Name, string Version);
 

@@ -22,12 +22,12 @@ public static class Exporter
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    public static void Export(ExportFormat format, TextWriter writer, ScanReport report, ExportOptions? options = null)
+    public static void Export(ExportFormat format, TextWriter writer, ScanReport report, ExportOptions? options = null, Comparison? comparison = null)
     {
         switch (format)
         {
             case ExportFormat.Json:
-                writer.Write(JsonSerializer.Serialize(BuildJson(report, options ?? new()), JsonOptions));
+                writer.Write(JsonSerializer.Serialize(BuildJson(report, options ?? new()) with { Comparison = ToJson(comparison) }, JsonOptions));
                 break;
             case ExportFormat.Csv:
                 ExportCsv(writer, report.Root, report.Analysis);
@@ -170,6 +170,21 @@ public static class Exporter
             Children = children,
         };
     }
+
+    private static JsonComparison? ToJson(Comparison? c) => c == null ? null : new JsonComparison
+    {
+        BeforeStartedAt = c.BeforeStartedAt,
+        Drive = c.Drive is { } d ? new JsonDriveChange(d.Name, d.FreeBefore, d.FreeAfter, d.Change) : null,
+        TotalBefore = c.TotalBefore,
+        TotalAfter = c.TotalAfter,
+        TotalChange = c.TotalChange,
+        Changes = c.BiggestChanges()
+            .Select(n => new JsonPathChange(n.Path, n.Before, n.After, n.Change, n.Status))
+            .ToList(),
+        Categories = c.Categories
+            .Select(k => new JsonCategoryChange(k.Category, k.RuleId, k.Before, k.After, k.Change, k.LocationsBefore, k.LocationsAfter))
+            .ToList(),
+    };
 
     private static DateTimeOffset? Utc(DateTime? utc) =>
         utc is DateTime t ? new DateTimeOffset(DateTime.SpecifyKind(t, DateTimeKind.Utc)) : null;
