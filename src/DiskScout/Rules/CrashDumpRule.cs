@@ -13,17 +13,21 @@ public class CrashDumpRule : ISpaceWasterRule
         "WER/ReportQueue",
     ];
 
-    private static readonly string[] DumpFiles = ["Windows/MEMORY.DMP"];
-
     public string Category => "Crash Dumps";
 
     public RuleTarget Target => RuleTarget.Directory | RuleTarget.File;
 
+    // Files: any .dmp of 100 MB or more (smaller files have no nodes): the kernel's MEMORY.DMP, and
+    // the process dumps that debuggers, Task Manager and crash handlers leave behind.
     public bool Matches(TreeNode node) =>
-        PathTail.EndsWithAny(node.FullPath, node.IsDirectory ? DumpFolders : DumpFiles);
+        node.IsDirectory
+            ? PathTail.EndsWithAny(node.FullPath, DumpFolders)
+            : node.Name.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase);
 
     public string GetDescription(TreeNode node) =>
-        node.IsDirectory ? "Crash dumps and error reports" : "Kernel memory dump";
+        node.IsDirectory ? "Crash dumps and error reports"
+        : PathTail.EndsWithAny(node.FullPath, ["Windows/MEMORY.DMP"]) ? "Kernel memory dump"
+        : "Memory dump";
 
     public CleanupSuggestion CreateSuggestion(long totalSize) => new(
         Category,

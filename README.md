@@ -310,7 +310,7 @@ After scanning, use the interactive drill-down to explore directories:
 | Virtual Machine Disks | `virtual-machine-disks` | review | `.vhdx`, `.avhdx`, `.vhd`, `.vmdk`, `.vdi` and `.qcow2` files of 100 MB or more that aren't WSL's or Docker's. The suggestion shows how to check which ones VMs use and which are mounted |
 | Hibernation File | `hibernation-file` | review | `hiberfil.sys` (suggests `powercfg /h off`) |
 | Windows Upgrade Leftovers | `windows-upgrade-leftovers` | review | `Windows.old`, `$Windows.~BT`, `$Windows.~WS` |
-| Crash Dumps | `crash-dumps` | reclaimable | `MEMORY.DMP`, minidumps, crash dumps and error reports |
+| Crash Dumps | `crash-dumps` | reclaimable | Any `.dmp` file of 100 MB or more (`MEMORY.DMP`, process dumps), minidumps, crash dumps and error reports |
 | Tagged Caches | `tagged-caches` | reclaimable | Any other folder its tool tagged as a cache with a [`CACHEDIR.TAG`](https://bford.info/cachedir/) file (pytest, mypy, ruff, ...), wherever it is |
 
 The text report adds up the cleanup suggestions per kind: safe to reclaim, needs review, and shown for context.

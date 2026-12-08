@@ -557,6 +557,28 @@ public class SpaceAnalyzerTests
         Assert.Empty(AnalyzeTree(DirNode("/r", FileNode(path, 5 * GB))).SpaceWasters);
     }
 
+    [Theory]
+    [InlineData("D:/debug/app_231204_1530.dmp", "Memory dump")]
+    [InlineData("C:/Windows/MEMORY.DMP", "Kernel memory dump")]
+    [InlineData("D:/support/case-123/lsass.DMP", "Memory dump")]
+    public void Analyze_DetectsDumpFilesAnywhere(string path, string description)
+    {
+        var waster = Assert.Single(AnalyzeTree(DirNode("/r", FileNode(path, 2 * GB))).SpaceWasters);
+
+        Assert.Equal("Crash Dumps", waster.Category);
+        Assert.Equal(description, waster.Description);
+    }
+
+    [Fact]
+    public void Analyze_DumpLookalikes_DontMatch()
+    {
+        var result = AnalyzeTree(DirNode("/r",
+            FileNode("D:/data/export.dmp.gz", 2 * GB),
+            SizedDir("D:/data/folder.dmp", 2 * GB))); // a folder, not a dump file
+
+        Assert.Empty(result.SpaceWasters);
+    }
+
     private static TreeNode FileNode(string fullPath, long size) => new()
     {
         Name = NameOf(fullPath),
