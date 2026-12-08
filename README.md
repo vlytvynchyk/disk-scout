@@ -304,7 +304,7 @@ Other clients take the same command in their configuration:
 
 | Tool | What it does |
 |---|---|
-| `scan` | Scans a drive or folder (`path`, `depth`, `exclude`) and waits up to 45 seconds. A scan that finishes in time comes back `complete`, with a summary: sizes, space-waster totals per kind and per category, the largest folders and files, the drive and coverage. A longer one, such as a large system drive, comes back `running` with a `scanId` to pass to `scan_status` |
+| `scan` | Scans a drive or folder (`path`, `depth`, `exclude`) and waits up to 45 seconds. A scan that finishes in time comes back `complete`, with a summary: sizes, space-waster totals per kind and per category, the largest folders and files, the drive and coverage (the 10 shallowest unreadable folders; `unreadableCount` counts them all). A longer one, such as a large system drive, comes back `running` with a `scanId` to pass to `scan_status` |
 | `scan_status` | The progress of a scan (folders read so far), or its summary once it is complete |
 | `children` | The folders and large files inside a path, from memory (`levels`, `minSize`) |
 | `wasters` | Space wasters, largest first, with each category's cleanup suggestion. Filters: `category`, `kind`, `olderThan`, `limit` |

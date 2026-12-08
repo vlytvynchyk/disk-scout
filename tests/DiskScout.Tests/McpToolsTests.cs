@@ -89,6 +89,20 @@ public class McpToolsTests : IDisposable
     }
 
     [Fact]
+    public void Summary_ListsOnlyTheFirstUnreadableFolders()
+    {
+        var report = Report(Work(), new ScanSettings());
+        var unreadable = Enumerable.Range(0, 25).Select(i => $"C:/work/locked/{i:D2}").ToList();
+        var store = new ScanStore();
+        store.Add(report with { Coverage = report.Coverage with { UnreadableFolders = unreadable } });
+
+        var coverage = new DiskScoutTools(store).GetScanStatus().Summary!.Coverage!;
+
+        Assert.Equal(25, coverage.UnreadableCount);
+        Assert.Equal(unreadable.Take(DiskScoutTools.SummaryUnreadableFolders), coverage.Unreadable);
+    }
+
+    [Fact]
     public void Children_ListsTheSubtreeFromMemory()
     {
         var tools = ToolsWith(Work());

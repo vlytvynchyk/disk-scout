@@ -30,8 +30,9 @@ public sealed class DiskScoutTools(
 
     [McpServerTool(Name = "scan", Title = "Scan a drive or folder", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [Description("Scans a drive or folder and keeps the result in memory for the other tools. Waits up to 45 seconds: " +
-                 "a small folder comes back complete, with a summary (sizes, space wasters per category and kind, largest folders and files). " +
-                 "A whole drive takes longer: then the result has status 'running' and a scanId; call scan_status with it until it is complete.")]
+                 "a scan that finishes in time comes back complete, with a summary (sizes, space wasters per category and kind, largest folders and files, " +
+                 "the drive, and coverage with the first unreadable folders). A longer one, such as a large system drive, has status 'running' and a scanId: " +
+                 "call scan_status with it until it is complete.")]
     public async Task<ScanStatus> Scan(
         [Description("An absolute path: a drive (C:\\) or a folder.")] string path,
         [Description("Folder levels kept in the tree (default 50). Below it, folders are summed up but not listed, and rules don't look inside.")] int depth = 50,
@@ -285,6 +286,9 @@ public sealed class DiskScoutTools(
         }
     }
 
+    /// <summary>Unreadable folders a summary lists; coverage.unreadableCount counts them all.</summary>
+    public const int SummaryUnreadableFolders = 10;
+
     private static ScanSummary Summarize(ScanReport report)
     {
         var json = Exporter.BuildJson(report, new ExportOptions(TreeLevels: 1, MinSize: 0));
@@ -297,7 +301,11 @@ public sealed class DiskScoutTools(
             report.Root.DirectoryCount,
             (long)report.Duration.TotalMilliseconds,
             json.Drive,
-            json.Coverage,
+            // The shallowest few: a system drive has hundreds (Windows Error Reporting folders and
+            // the like), which would fill an agent's context on every status call.
+            json.Coverage is { } coverage
+                ? coverage with { Unreadable = [.. coverage.Unreadable.Take(SummaryUnreadableFolders)] }
+                : null,
             new KindTotals(Total(WasterKind.Reclaimable), Total(WasterKind.Review), Total(WasterKind.Info)),
             wasters
                 .GroupBy(w => w.RuleId)
