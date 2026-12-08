@@ -86,6 +86,7 @@ public class SpaceAnalyzer
         new ClaudeCodeDataRule(),
         new DockerRule(),
         new WslRule(),
+        new AppDiskImageRule(),
         new VirtualDiskRule(),
         new HibernationFileRule(),
         new WindowsUpgradeRule(),

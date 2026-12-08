@@ -549,6 +549,40 @@ public class SpaceAnalyzerTests
         Assert.DoesNotContain(result.SpaceWasters, w => w.Category == "Virtual Machine Disks");
     }
 
+    [Fact]
+    public void Analyze_WslSystemDistro_IsWsl()
+    {
+        var result = AnalyzeTree(DirNode("/r", FileNode("C:/Program Files/WSL/system.vhd", 400_000_000)));
+
+        var waster = Assert.Single(result.SpaceWasters);
+        Assert.Equal("WSL", waster.Category);
+        Assert.Equal("WSL system distro (part of the WSL install)", waster.Description);
+    }
+
+    [Fact]
+    public void Analyze_DiskImageInAnAppsPackageData_IsAppDiskImage()
+    {
+        var path = "C:/Users/u/AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude/vm_bundles/claudevm.bundle/rootfs.vhdx";
+
+        var result = AnalyzeTree(DirNode("/r", FileNode(path, 9 * GB)));
+
+        var waster = Assert.Single(result.SpaceWasters);
+        Assert.Equal("App Disk Images", waster.Category);
+        Assert.Equal(WasterKind.Info, waster.Kind);
+        Assert.Equal("Disk image of the Claude app", waster.Description);
+        Assert.Equal("", Assert.Single(result.Suggestions).Command);
+    }
+
+    [Theory]
+    [InlineData("C:/Users/u/AppData/Local/Packages/CanonicalGroupLimited.Ubuntu_79rhkp1fndgsc/LocalState/ext4.vhdx", "WSL")] // a Store distro
+    [InlineData("D:/Packages/Claude_pzs8sxrjxfjjc/disk.vhdx", "Virtual Machine Disks")] // not under AppData/Local
+    [InlineData("C:/Users/u/AppData/Local/Packages/disk.vhdx", "Virtual Machine Disks")] // not inside a package folder
+    [InlineData("D:/backup/system.vhd", "Virtual Machine Disks")] // not WSL's
+    public void Analyze_AppAndWslDiskLookalikes(string path, string category)
+    {
+        Assert.Equal(category, Assert.Single(AnalyzeTree(DirNode("/r", FileNode(path, 5 * GB))).SpaceWasters).Category);
+    }
+
     [Theory]
     [InlineData("D:/notes/disk-layout.vhdx.txt")]
     [InlineData("D:/iso/setup.vhdx.zip")]

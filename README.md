@@ -355,8 +355,9 @@ After scanning, use the interactive drill-down to explore directories:
 | Temp Files | `temp-files` | reclaimable | Your and Windows' Temp folders and `/tmp`, without the folders apps keep there on purpose. The command deletes only items older than a week |
 | Claude Code Data | `claude-code-data` | info | Claude Code's session data in `Temp/claude`: carved out of Temp, shown for context, never in a delete command |
 | Docker | `docker` | info | Docker data directories, and Docker Desktop's `docker_data.vhdx` wherever it was moved (the suggestion explains how to compact it) |
-| WSL | `wsl` | info | WSL virtual disks (`ext4.vhdx`), wherever the distro is installed |
-| Virtual Machine Disks | `virtual-machine-disks` | review | `.vhdx`, `.avhdx`, `.vhd`, `.vmdk`, `.vdi` and `.qcow2` files of 100 MB or more that aren't WSL's or Docker's. The suggestion shows how to check which ones VMs use and which are mounted |
+| WSL | `wsl` | info | WSL virtual disks (`ext4.vhdx`), wherever the distro is installed, and WSL's own system distro (`WSL/system.vhd`) |
+| App Disk Images | `app-disk-images` | info | Disk images a Store app keeps in its data folder (`AppData/Local/Packages/<app>`), such as the Claude desktop app's VM. The app manages them, so there is no delete command |
+| Virtual Machine Disks | `virtual-machine-disks` | review | `.vhdx`, `.avhdx`, `.vhd`, `.vmdk`, `.vdi` and `.qcow2` files of 100 MB or more that aren't WSL's, Docker's or an app's. The suggestion shows how to check which ones VMs use and which are mounted |
 | Hibernation File | `hibernation-file` | review | `hiberfil.sys` (suggests `powercfg /h off`) |
 | Visual Studio Installer Cache | `visual-studio-installer-cache` | review | `C:\ProgramData\Microsoft\VisualStudio\Packages`, without the installer's own `_` folders (`_Instances` holds each installation's state). The suggestion turns the cache off in the Visual Studio Installer |
 | Windows Upgrade Leftovers | `windows-upgrade-leftovers` | review | `Windows.old`, `$Windows.~BT`, `$Windows.~WS` |

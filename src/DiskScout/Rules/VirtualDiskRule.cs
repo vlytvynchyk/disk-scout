@@ -2,8 +2,8 @@ namespace DiskScout.Rules;
 
 /// <summary>
 /// Virtual machine disks: Hyper-V, VMware, VirtualBox and QEMU images. Only files of 100 MB or more
-/// are tree nodes, so only those reach this rule. WSL's ext4.vhdx and Docker's docker_data.vhdx are
-/// claimed by their own rules first.
+/// are tree nodes, so only those reach this rule. WSL's disks, Docker's docker_data.vhdx and the disk
+/// images apps keep in their package data are claimed by their own rules first.
 /// </summary>
 public class VirtualDiskRule : ISpaceWasterRule
 {
@@ -16,7 +16,9 @@ public class VirtualDiskRule : ISpaceWasterRule
 
     public RuleTarget Target => RuleTarget.File;
 
-    public bool Matches(TreeNode node) =>
+    public bool Matches(TreeNode node) => IsDiskImage(node);
+
+    public static bool IsDiskImage(TreeNode node) =>
         Extensions.Any(e => node.Name.EndsWith(e, StringComparison.OrdinalIgnoreCase));
 
     public string GetDescription(TreeNode node) =>
