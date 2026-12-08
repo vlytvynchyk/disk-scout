@@ -7,6 +7,9 @@ public enum ExportFormat { None, Json, Csv }
 
 public static class Exporter
 {
+    public static void Export(ExportFormat format, TextWriter writer, ScanReport report) =>
+        Export(format, writer, report.Root, report.Analysis);
+
     public static void Export(ExportFormat format, TextWriter writer, TreeNode root, AnalysisResult analysis)
     {
         switch (format)

@@ -57,6 +57,9 @@ diskscout --path C:\projects --exclude node_modules,.git
 # Export results to JSON or CSV
 diskscout --path C:\ --no-interactive --output report.json
 diskscout --path C:\ --no-interactive --output report.csv
+
+# Print JSON instead of the text report (for scripts and AI agents)
+diskscout --path C:\ --format json
 ```
 
 ## Example Output
@@ -201,6 +204,7 @@ $ diskscout --path C:\
 | `--no-suggest` | | false | Hide space wasters and cleanup suggestions |
 | `--exclude` | `-e` | | Comma-separated directory names to skip |
 | `--output` | `-o` | | Export results to file (.json or .csv) |
+| `--format` | `-f` | text | What goes to stdout: `text`, or `json`. With `json`, stdout holds one JSON document and nothing else, there's no drill-down, and notes go to stderr |
 | `--no-interactive` | | false | Disable interactive drill-down. It is also skipped when the input or output is redirected |
 | `--no-color` | | false | Disable color output. Color is also off when `NO_COLOR` is set or the output is redirected to a file or pipe |
 

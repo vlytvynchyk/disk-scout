@@ -127,6 +127,45 @@ public class AppTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_FormatJson_WritesOnlyJsonToStdout()
+    {
+        // No --no-interactive, and a "terminal" on every stream: JSON mode must still not prompt.
+        var terminal = new ConsoleIO(_out, _err, new StringReader("1"),
+            IsOutputRedirected: false, IsErrorRedirected: true, IsInputRedirected: false);
+        using var cancellation = new ScanCancellation();
+
+        var exit = await App.RunAsync(new AppOptions(Path: _tempDir, Format: "json"), terminal, cancellation);
+
+        Assert.Equal(0, exit);
+        using var doc = System.Text.Json.JsonDocument.Parse(_out.ToString()); // nothing but the document
+        Assert.Equal(_tempDir, doc.RootElement.GetProperty("path").GetString());
+        Assert.Equal(2 * 1024 * 1024, doc.RootElement.GetProperty("totalSize").GetInt64());
+        Assert.Equal("", _err.ToString());
+    }
+
+    [Fact]
+    public async Task Run_FormatJsonWithOutputFile_WritesBothAndNotesOnStderr()
+    {
+        var file = Path.Combine(_tempDir, "report.json");
+
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, Format: "json", OutputFile: file));
+
+        Assert.Equal(0, exit);
+        using var stdout = System.Text.Json.JsonDocument.Parse(_out.ToString());
+        using var exported = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+        Assert.Contains("Results exported to", _err.ToString());
+    }
+
+    [Fact]
+    public async Task Run_UnknownFormat_ExitsTwo()
+    {
+        var exit = await RunAsync(new AppOptions(Path: _tempDir, Format: "xml"));
+
+        Assert.Equal(ExitCodes.UsageError, exit);
+        Assert.Contains("--format", _err.ToString());
+    }
+
+    [Fact]
     public void ScanCancellation_StopsOnlyARunningScan()
     {
         using var cancellation = new ScanCancellation();

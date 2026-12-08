@@ -10,7 +10,8 @@ public sealed record AppOptions(
     bool NoInteractive = false,
     bool NoColor = false,
     string? OutputFile = null,
-    string? Exclude = null);
+    string? Exclude = null,
+    string Format = "text");
 
 /// <summary>One run of DiskScout: scan, analyze, print, export, then the interactive drill-down.</summary>
 public static class App
@@ -24,6 +25,10 @@ public static class App
             return UsageError(io, $"--depth must be 0 or more (got {options.Depth}).");
         if (options.TopFiles < 0)
             return UsageError(io, $"--top-files must be 0 or more (got {options.TopFiles}).");
+
+        var json = options.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
+        if (!json && !options.Format.Equals("text", StringComparison.OrdinalIgnoreCase))
+            return UsageError(io, $"--format must be text or json (got '{options.Format}').");
 
         var exportFormat = ExportFormat.None;
         if (!string.IsNullOrEmpty(options.OutputFile))
@@ -64,15 +69,23 @@ public static class App
 
         // The drill-down needs a person at a terminal: with stdin or stdout redirected (a script,
         // an agent, a pipe) it would only print a prompt that nobody answers.
-        var interactive = !options.NoInteractive && !io.IsInputRedirected && !io.IsOutputRedirected;
+        // JSON output is for programs, so it never prompts.
+        var interactive = !json && !options.NoInteractive && !io.IsInputRedirected && !io.IsOutputRedirected;
 
         var useColor = ColorPolicy.UseColor(options.NoColor, io);
         var renderer = new Renderer(new RenderOptions(options.Depth, minSize, NoColor: !useColor), io);
 
+        // With --format json, stdout carries the JSON document and nothing else; notes go to stderr.
+        var notes = json ? io.Err : io.Out;
+        var reports = new List<ScanReport>();
+
         foreach (var scanPath in scanPaths)
         {
-            io.Out.WriteLine();
-            io.Out.WriteLine($"  Scanning {scanPath} ...");
+            if (!json)
+            {
+                io.Out.WriteLine();
+                io.Out.WriteLine($"  Scanning {scanPath} ...");
+            }
 
             var lastUpdate = DateTime.UtcNow;
             void OnProgress(long count, string currentDir)
@@ -88,34 +101,30 @@ public static class App
             var report = await ScanRunner.RunAsync(scanPath, settings, cancellation.Token,
                 OnProgress, scanning => cancellation.Scanning = scanning);
             var root = report.Root;
-            var result = report.Analysis;
             var cancelled = !report.Complete;
 
             renderer.ClearProgress();
-            io.Out.WriteLine($"  Scanned {Renderer.Count(report.DirectoriesScanned, "directory", "directories")}.");
-            if (cancelled)
-                io.Out.WriteLine("  Scan cancelled - showing partial results.");
+            reports.Add(report);
 
-            renderer.RenderHeader(scanPath, root, report.Coverage);
-            renderer.RenderTree(root);
-
-            if (result.FileTypeDistribution.Count > 0)
-                renderer.RenderFileTypeDistribution(result.FileTypeDistribution);
-
-            if (result.LargestFiles.Count > 0)
-                renderer.RenderLargestFiles(result.LargestFiles);
-
-            if (options.Suggest)
+            if (json)
             {
-                renderer.RenderSpaceWasters(result.SpaceWasters);
-                renderer.RenderSuggestions(result.Suggestions);
+                if (cancelled)
+                    io.Err.WriteLine("Scan cancelled - the JSON holds partial results.");
+            }
+            else
+            {
+                io.Out.WriteLine($"  Scanned {Renderer.Count(report.DirectoriesScanned, "directory", "directories")}.");
+                if (cancelled)
+                    io.Out.WriteLine("  Scan cancelled - showing partial results.");
+
+                RenderText(renderer, report, options.Suggest);
             }
 
             if (exportFormat != ExportFormat.None && !string.IsNullOrEmpty(options.OutputFile))
             {
                 using (var writer = new StreamWriter(options.OutputFile))
-                    Exporter.Export(exportFormat, writer, root, result);
-                io.Out.WriteLine($"  Results exported to {options.OutputFile}");
+                    Exporter.Export(exportFormat, writer, report);
+                notes.WriteLine($"  Results exported to {options.OutputFile}");
             }
 
             // A cancelled scan ends the run: no drill-down into partial data, no further drives.
@@ -125,7 +134,50 @@ public static class App
                 DrillDown(root, renderer, io);
         }
 
+        if (json)
+            WriteJson(io.Out, reports);
+
         return ExitCodes.Success;
+    }
+
+    private static void RenderText(Renderer renderer, ScanReport report, bool suggest)
+    {
+        var result = report.Analysis;
+
+        renderer.RenderHeader(report.Path, report.Root, report.Coverage);
+        renderer.RenderTree(report.Root);
+
+        if (result.FileTypeDistribution.Count > 0)
+            renderer.RenderFileTypeDistribution(result.FileTypeDistribution);
+
+        if (result.LargestFiles.Count > 0)
+            renderer.RenderLargestFiles(result.LargestFiles);
+
+        if (suggest)
+        {
+            renderer.RenderSpaceWasters(result.SpaceWasters);
+            renderer.RenderSuggestions(result.Suggestions);
+        }
+    }
+
+    /// <summary>One document for one scan; a JSON array when several drives were scanned.</summary>
+    private static void WriteJson(TextWriter output, List<ScanReport> reports)
+    {
+        if (reports.Count == 1)
+        {
+            Exporter.Export(ExportFormat.Json, output, reports[0]);
+        }
+        else
+        {
+            output.Write('[');
+            for (int i = 0; i < reports.Count; i++)
+            {
+                if (i > 0) output.Write(',');
+                Exporter.Export(ExportFormat.Json, output, reports[i]);
+            }
+            output.Write(']');
+        }
+        output.WriteLine();
     }
 
     private static int UsageError(ConsoleIO io, string message)

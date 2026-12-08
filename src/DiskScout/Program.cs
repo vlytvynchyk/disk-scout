@@ -51,10 +51,17 @@ var excludeOption = new Option<string?>(
     ["--exclude", "-e"],
     "Comma-separated directory names to skip (e.g., node_modules,.git)");
 
+var formatOption = new Option<string>(
+    ["--format", "-f"],
+    () => "text",
+    "Output on stdout: text, or json (one JSON document and nothing else; notes go to stderr)")
+    .FromAmong("text", "json");
+
 var rootCommand = new RootCommand("Disk Usage Analyzer - Find what's eating your disk space")
 {
     pathOption, depthOption, minSizeOption, topFilesOption,
-    suggestOption, noSuggestOption, noInteractiveOption, noColorOption, outputOption, excludeOption
+    suggestOption, noSuggestOption, noInteractiveOption, noColorOption, outputOption, excludeOption,
+    formatOption
 };
 
 rootCommand.SetHandler(async (context) =>
@@ -69,7 +76,8 @@ rootCommand.SetHandler(async (context) =>
         NoInteractive: parse.GetValueForOption(noInteractiveOption),
         NoColor: parse.GetValueForOption(noColorOption),
         OutputFile: parse.GetValueForOption(outputOption),
-        Exclude: parse.GetValueForOption(excludeOption));
+        Exclude: parse.GetValueForOption(excludeOption),
+        Format: parse.GetValueForOption(formatOption) ?? "text");
 
     // Don't use context.GetCancellationToken(): it swallows every Ctrl+C. See ScanCancellation.
     using var cancellation = new ScanCancellation();
