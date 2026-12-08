@@ -305,8 +305,9 @@ After scanning, use the interactive drill-down to explore directories:
 | Browser/App Cache | `browser-app-cache` | reclaimable | Chrome, Edge, Firefox caches |
 | Recycle Bin | `recycle-bin` | review | `$Recycle.Bin` |
 | Temp Files | `temp-files` | reclaimable | Windows temp directories |
-| Docker | `docker` | info | Docker data directories, including Docker Desktop's `docker_data.vhdx` (the suggestion explains how to compact it) |
+| Docker | `docker` | info | Docker data directories, and Docker Desktop's `docker_data.vhdx` wherever it was moved (the suggestion explains how to compact it) |
 | WSL | `wsl` | info | WSL virtual disks (`ext4.vhdx`), wherever the distro is installed |
+| Virtual Machine Disks | `virtual-machine-disks` | review | `.vhdx`, `.avhdx`, `.vhd`, `.vmdk`, `.vdi` and `.qcow2` files of 100 MB or more that aren't WSL's or Docker's. The suggestion shows how to check which ones VMs use and which are mounted |
 | Hibernation File | `hibernation-file` | review | `hiberfil.sys` (suggests `powercfg /h off`) |
 | Windows Upgrade Leftovers | `windows-upgrade-leftovers` | review | `Windows.old`, `$Windows.~BT`, `$Windows.~WS` |
 | Crash Dumps | `crash-dumps` | reclaimable | `MEMORY.DMP`, minidumps, crash dumps and error reports |

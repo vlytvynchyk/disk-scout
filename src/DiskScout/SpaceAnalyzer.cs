@@ -69,6 +69,7 @@ public class SpaceAnalyzer
         new TempFilesRule(),
         new DockerRule(),
         new WslRule(),
+        new VirtualDiskRule(),
         new HibernationFileRule(),
         new WindowsUpgradeRule(),
         new CrashDumpRule(),

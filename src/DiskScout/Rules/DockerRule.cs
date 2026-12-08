@@ -16,9 +16,16 @@ public class DockerRule : ISpaceWasterRule
 
     public string Category => "Docker";
 
-    public bool Matches(TreeNode node) => PathTail.EndsWithAny(node.FullPath, DataFolders);
+    // The folders, and Docker Desktop's disk wherever it was moved (Settings > Resources >
+    // Advanced > Disk image location), so it isn't taken for a VM's disk.
+    public RuleTarget Target => RuleTarget.Directory | RuleTarget.File;
 
-    public string GetDescription(TreeNode node) => "Docker data";
+    public bool Matches(TreeNode node) =>
+        node.IsDirectory
+            ? PathTail.EndsWithAny(node.FullPath, DataFolders)
+            : node.Name.Equals("docker_data.vhdx", StringComparison.OrdinalIgnoreCase);
+
+    public string GetDescription(TreeNode node) => node.IsDirectory ? "Docker data" : "Docker Desktop's virtual disk";
 
     // On Windows, Docker Desktop keeps everything in a WSL virtual disk that never shrinks by
     // itself: pruning frees space inside docker_data.vhdx, but only compacting returns it to the drive.

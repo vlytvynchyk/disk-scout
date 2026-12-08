@@ -521,6 +521,42 @@ public class SpaceAnalyzerTests
         Assert.Equal("Hugo Generated Resources", Assert.Single(result.SpaceWasters).Category);
     }
 
+    [Theory]
+    [InlineData("C:/ProgramData/Microsoft/Windows/Virtual Hard Disks/build-agent.vhdx", "Virtual machine disk")]
+    [InlineData("D:/VMs/test/Virtual Hard Disks/test_8F2A.avhdx", "Hyper-V checkpoint (differencing disk)")]
+    [InlineData("/home/u/VirtualBox VMs/ubuntu/ubuntu.vdi", "Virtual machine disk")]
+    [InlineData("/var/lib/libvirt/images/debian.qcow2", "Virtual machine disk")]
+    [InlineData("D:/vm/win11/win11.vmdk", "Virtual machine disk")]
+    public void Analyze_DetectsVirtualMachineDisks(string path, string description)
+    {
+        var result = AnalyzeTree(DirNode("/r", FileNode(path, 5 * GB)));
+
+        var waster = Assert.Single(result.SpaceWasters);
+        Assert.Equal("Virtual Machine Disks", waster.Category);
+        Assert.Equal(WasterKind.Review, waster.Kind);
+        Assert.Equal(description, waster.Description);
+    }
+
+    [Fact]
+    public void Analyze_WslAndDockerDisks_KeepTheirOwnCategories()
+    {
+        var result = AnalyzeTree(DirNode("/r",
+            FileNode("D:/WSL/Ubuntu/ext4.vhdx", 20 * GB),
+            FileNode("D:/DockerData/DockerDesktopWSL/disk/docker_data.vhdx", 30 * GB),
+            DirNode("C:/Users/u/AppData/Local/Docker", FileNode("C:/Users/u/AppData/Local/Docker/wsl/disk/docker_data.vhdx", 40 * GB))));
+
+        Assert.Equal(["Docker", "Docker", "WSL"], result.SpaceWasters.Select(w => w.Category).Order());
+        Assert.DoesNotContain(result.SpaceWasters, w => w.Category == "Virtual Machine Disks");
+    }
+
+    [Theory]
+    [InlineData("D:/notes/disk-layout.vhdx.txt")]
+    [InlineData("D:/iso/setup.vhdx.zip")]
+    public void Analyze_VirtualDiskLookalikes_DontMatch(string path)
+    {
+        Assert.Empty(AnalyzeTree(DirNode("/r", FileNode(path, 5 * GB))).SpaceWasters);
+    }
+
     private static TreeNode FileNode(string fullPath, long size) => new()
     {
         Name = NameOf(fullPath),
