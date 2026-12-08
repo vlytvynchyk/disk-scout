@@ -45,6 +45,10 @@ public interface ISpaceWasterRule
     /// size and checked on its own (Temp holds folders that apps keep there on purpose).
     /// </summary>
     bool IsCarvedOut(TreeNode child) => false;
+
+    /// <summary>The category gets a cleanup suggestion once its total reaches this size.</summary>
+    long MinimumSuggestionSize => 50 * 1024 * 1024;
+
     string GetDescription(TreeNode node);
     CleanupSuggestion CreateSuggestion(long totalSize);
 }

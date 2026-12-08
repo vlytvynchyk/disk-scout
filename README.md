@@ -292,6 +292,8 @@ After scanning, use the interactive drill-down to explore directories:
 | node_modules | `node-modules` | reclaimable | Node.js dependency folders |
 | .NET Build Output | `dotnet-build-output` | reclaimable | `bin/` and `obj/` next to a `.csproj`, `.fsproj` or `.vbproj` file |
 | Git Repositories | `git-repositories` | info | Large `.git` directories (>50MB) |
+| Duplicate Clones | `duplicate-clones` | review | Repositories of 50 MB or more with the same `origin` as a more recently changed clone in the scan (the https and SSH forms of a remote count as one). The newest clone isn't listed. The suggestion checks for uncommitted, stashed and unpushed work before deleting |
+| Stale Worktree Entries | `stale-worktree-entries` | info | `.git/worktrees` entries whose worktree folder was deleted: they keep their branch checked out. Suggests `git worktree prune -v` |
 | NuGet Packages | `nuget-packages` | reclaimable | `~/.nuget/packages`, the global packages folder. Packages from feeds you can no longer reach can't be downloaded again |
 | NuGet HTTP Cache | `nuget-http-cache` | reclaimable | The NuGet HTTP cache (`v3-cache`): a second copy of each downloaded package |
 | npm Cache, pnpm Store, Yarn Cache | `npm-cache`, `pnpm-store`, `yarn-cache` | reclaimable | JavaScript package caches |
@@ -326,7 +328,7 @@ Package caches are found in their default places, and also where an environment 
 
 The text report adds up the cleanup suggestions per kind: safe to reclaim, needs review, and shown for context.
 
-Each folder is counted once: when one match contains another (a `__pycache__` inside a `.venv`, nested `node_modules`), only the outer one is reported.
+Each folder is counted once: when one match contains another (a `__pycache__` inside a `.venv`, nested `node_modules`, the `.git` and build output of a duplicate clone), only the outer one is reported.
 
 `--category` takes the ids (or the category names) to report only some of these. It filters the list; it doesn't change which category a folder belongs to, so `--category python-cache` doesn't list a `__pycache__` inside a `.venv`.
 

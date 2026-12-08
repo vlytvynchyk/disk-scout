@@ -32,8 +32,6 @@ public record AnalysisResult(
 
 public class SpaceAnalyzer
 {
-    private const long SuggestionMinThreshold = 50 * 1024 * 1024; // 50 MB
-
     private readonly int _topFilesCount;
     private readonly IReadOnlyList<ISpaceWasterRule> _rules;
     private readonly ISpaceWasterRule[] _directoryRules;
@@ -61,10 +59,17 @@ public class SpaceAnalyzer
     /// variables moved caches to (NUGET_PACKAGES, npm_config_cache, ...); path tails still find
     /// every cache in its default place.
     /// </summary>
-    public static IReadOnlyList<ISpaceWasterRule> CreateDefaultRules(IEnvironmentReader environment) =>
+    /// <param name="repos">
+    /// Duplicate clones and stale worktree entries that <see cref="Insights.RepoInspector"/> found
+    /// in this tree; without it, those rules match nothing.
+    /// </param>
+    public static IReadOnlyList<ISpaceWasterRule> CreateDefaultRules(IEnvironmentReader environment, Insights.RepoInsights? repos = null) =>
     [
+        // First: a whole clone, so its .git, node_modules and build output aren't reported again.
+        new DuplicateCloneRule(repos ?? Insights.RepoInsights.None),
         new NodeModulesRule(),
-        new GitRepositoryRule(),
+        new GitRepositoryRule(repos),
+        new StaleWorktreeRule(repos ?? Insights.RepoInsights.None),
         new DotNetBuildOutputRule(),
         new NuGetPackagesRule(environment),
         new NuGetHttpCacheRule(environment),
@@ -220,9 +225,8 @@ public class SpaceAnalyzer
             rulesByCategory.TryAdd(rule.Category, rule);
 
         return _categoryTotals
-            .Where(kv => kv.Value >= SuggestionMinThreshold)
+            .Where(kv => rulesByCategory.TryGetValue(kv.Key, out var rule) && kv.Value >= rule.MinimumSuggestionSize)
             .OrderByDescending(kv => kv.Value)
-            .Where(kv => rulesByCategory.ContainsKey(kv.Key))
             .Select(kv =>
             {
                 var categoryRule = rulesByCategory[kv.Key];

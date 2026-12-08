@@ -60,7 +60,9 @@ public static class ScanRunner
         }
         var complete = !ct.IsCancellationRequested;
 
-        var analysis = new SpaceAnalyzer(settings.TopFiles, filter: settings.Filter).Analyze(root);
+        // Duplicate clones and stale worktrees need the whole tree first, and a look at .git files.
+        var rules = SpaceAnalyzer.CreateDefaultRules(SystemEnvironment.Instance, Insights.RepoInspector.Inspect(root));
+        var analysis = new SpaceAnalyzer(settings.TopFiles, rules, settings.Filter).Analyze(root);
         clock.Stop();
 
         var drive = DriveSnapshot.TryCapture(path);
