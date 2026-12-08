@@ -38,7 +38,7 @@ public static class ScanRunner
         Action<long, string>? progress = null,
         Action<bool>? scanningChanged = null)
     {
-        path = System.IO.Path.GetFullPath(path);
+        path = PathNames.LongForm(System.IO.Path.GetFullPath(path));
         var exclude = settings.Exclude is { Count: > 0 }
             ? new HashSet<string>(settings.Exclude, StringComparer.OrdinalIgnoreCase)
             : null;

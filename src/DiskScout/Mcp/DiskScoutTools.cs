@@ -345,7 +345,7 @@ public sealed class DiskScoutTools(
 
     private static string Absolute(string path) =>
         Path.IsPathFullyQualified(path) || path.StartsWith('/')
-            ? path
+            ? PathNames.LongForm(path) // the scan's spelling, for a path given by its 8.3 short name
             : throw new McpException($"Use an absolute path (got '{path}').");
 
     private static string Kind(WasterKind kind) => kind switch

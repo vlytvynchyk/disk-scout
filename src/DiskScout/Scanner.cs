@@ -52,7 +52,8 @@ public class Scanner
 
     public Task<TreeNode> ScanAsync(string rootPath, CancellationToken ct = default)
     {
-        rootPath = Path.GetFullPath(rootPath);
+        // Long names, like the paths the listing gives for everything below the root.
+        rootPath = PathNames.LongForm(Path.GetFullPath(rootPath));
         _parallelOptions.CancellationToken = ct;
 
         var root = new TreeNode
