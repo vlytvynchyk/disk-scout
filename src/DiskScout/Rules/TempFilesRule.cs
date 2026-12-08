@@ -2,33 +2,48 @@ namespace DiskScout.Rules;
 
 public class TempFilesRule : ISpaceWasterRule
 {
+    /// <summary>
+    /// Folders that apps keep in Temp on purpose: carved out of Temp, so they are neither counted
+    /// nor deleted by the suggested command, and reported by their own rule.
+    /// </summary>
+    public static IReadOnlyList<string> KeptFolders { get; } = ["claude"];
+
     public string Category => "Temp Files";
 
-    public bool Matches(TreeNode node)
+    public bool Matches(TreeNode node) => IsTempFolder(node);
+
+    /// <summary>A user's or Windows' Temp folder, or /tmp.</summary>
+    public static bool IsTempFolder(TreeNode? node)
     {
-        if (!node.Name.Equals("Temp", StringComparison.OrdinalIgnoreCase) &&
-            !node.Name.Equals("tmp", StringComparison.OrdinalIgnoreCase))
-            return false;
+        if (node == null || !node.IsDirectory) return false;
 
-        if (OperatingSystem.IsWindows())
-        {
-            return node.FullPath.Contains(@"\Windows\", StringComparison.OrdinalIgnoreCase) ||
-                   node.FullPath.Equals(
-                       Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar),
-                       StringComparison.OrdinalIgnoreCase);
-        }
+        if (PathTail.EndsWithAny(node.FullPath, ["AppData/Local/Temp", "Windows/Temp"]))
+            return true;
 
-        // Linux: /tmp
-        return node.FullPath.Equals("/tmp", StringComparison.Ordinal);
+        if (node.FullPath.TrimEnd('/') == "/tmp")
+            return true;
+
+        // This process's Temp folder, wherever TEMP (or TMPDIR) points.
+        return node.FullPath.TrimEnd('/', '\\').Equals(
+            Path.GetTempPath().TrimEnd('/', '\\'),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
+
+    public bool IsCarvedOut(TreeNode child) =>
+        KeptFolders.Contains(child.Name, StringComparer.OrdinalIgnoreCase);
 
     public string GetDescription(TreeNode node) => "Temporary files";
 
-    public CleanupSuggestion CreateSuggestion(long totalSize) => new(
-        Category,
-        "Delete temporary files",
-        totalSize,
-        OperatingSystem.IsWindows()
-            ? "Run in PowerShell: cleanmgr  (Windows Disk Cleanup)"
-            : "Run in terminal (requires root): sudo rm -rf /tmp/*");
+    public CleanupSuggestion CreateSuggestion(long totalSize)
+    {
+        var kept = string.Join(", ", KeptFolders.Select(n => $"'{n}'"));
+        return new(
+            Category,
+            "Delete temporary files older than a week (newer ones may still be in use)",
+            totalSize,
+            OperatingSystem.IsWindows()
+                ? $"Run in PowerShell: Get-ChildItem $env:TEMP -Force | Where-Object {{ $_.Name -notin {kept} -and $_.LastWriteTime -lt (Get-Date).AddDays(-7) }} | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue\n" +
+                  "         For the system Temp folder, run the same in an elevated PowerShell with \"$env:SystemRoot/Temp\" in place of $env:TEMP"
+                : $"Run in terminal (requires root): sudo find /tmp -mindepth 1 -maxdepth 1 -mtime +7 {string.Join(" ", KeptFolders.Select(n => $"! -name {n}"))} -exec rm -rf {{}} +");
+    }
 }

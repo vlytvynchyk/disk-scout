@@ -308,7 +308,8 @@ After scanning, use the interactive drill-down to explore directories:
 | Hugo Generated Resources | `hugo-generated-resources` | reclaimable | Hugo's `resources/_gen/` |
 | Browser/App Cache | `browser-app-cache` | reclaimable | Chrome, Edge, Firefox caches |
 | Recycle Bin | `recycle-bin` | review | `$Recycle.Bin` |
-| Temp Files | `temp-files` | reclaimable | Windows temp directories |
+| Temp Files | `temp-files` | reclaimable | Your and Windows' Temp folders and `/tmp`, without the folders apps keep there on purpose. The command deletes only items older than a week |
+| Claude Code Data | `claude-code-data` | info | Claude Code's session data in `Temp/claude`: carved out of Temp, shown for context, never in a delete command |
 | Docker | `docker` | info | Docker data directories, and Docker Desktop's `docker_data.vhdx` wherever it was moved (the suggestion explains how to compact it) |
 | WSL | `wsl` | info | WSL virtual disks (`ext4.vhdx`), wherever the distro is installed |
 | Virtual Machine Disks | `virtual-machine-disks` | review | `.vhdx`, `.avhdx`, `.vhd`, `.vmdk`, `.vdi` and `.qcow2` files of 100 MB or more that aren't WSL's or Docker's. The suggestion shows how to check which ones VMs use and which are mounted |

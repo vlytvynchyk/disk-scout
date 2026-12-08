@@ -631,6 +631,60 @@ public class SpaceAnalyzerTests
         Assert.Empty(AnalyzeTree(DirNode("/r", SizedDir(path, 3 * GB))).SpaceWasters);
     }
 
+    [Fact]
+    public void Analyze_Temp_CarvesOutClaudeCodeData()
+    {
+        const string temp = "C:/Users/u/AppData/Local/Temp";
+        var result = AnalyzeTree(DirNode("C:/Users/u/AppData/Local",
+            SizedDir(temp, 1 * GB,
+                SizedDir($"{temp}/claude", 2 * GB),
+                SizedDir($"{temp}/msdt-logs", 500_000_000))));
+
+        var tempWaster = Assert.Single(result.SpaceWasters, w => w.Category == "Temp Files");
+        Assert.Equal(1 * GB + 500_000_000, tempWaster.Size);
+        var claude = Assert.Single(result.SpaceWasters, w => w.Category == "Claude Code Data");
+        Assert.Equal($"{temp}/claude", claude.Path);
+        Assert.Equal(WasterKind.Info, claude.Kind);
+
+        var command = result.Suggestions.Single(s => s.Category == "Temp Files").Command;
+        Assert.DoesNotContain("cleanmgr", command);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Contains("-notin 'claude'", command);
+            Assert.Contains("AddDays(-7)", command);
+        }
+        else
+        {
+            Assert.Contains("! -name claude", command);
+        }
+        Assert.False(result.Suggestions.Single(s => s.Category == "Temp Files").RequiresAdmin);
+    }
+
+    [Theory]
+    [InlineData("C:/Users/u/AppData/Local/Temp")]
+    [InlineData("C:/Windows/Temp")]
+    [InlineData("/tmp")]
+    public void Analyze_DetectsTempFolders(string path)
+    {
+        Assert.Equal("Temp Files", Assert.Single(AnalyzeTree(DirNode("/r", SizedDir(path, 1 * GB))).SpaceWasters).Category);
+    }
+
+    [Theory]
+    [InlineData("D:/build/Temp")] // a project's own Temp folder
+    [InlineData("/home/u/tmp")]
+    public void Analyze_TempLookalikes_DontMatch(string path)
+    {
+        Assert.Empty(AnalyzeTree(DirNode("/r", SizedDir(path, 1 * GB))).SpaceWasters);
+    }
+
+    [Fact]
+    public void Analyze_ClaudeFolderOutsideTemp_IsNotClaudeCodeData()
+    {
+        var result = AnalyzeTree(DirNode("/home/u/src", SizedDir("/home/u/src/claude", 1 * GB)));
+
+        Assert.Empty(result.SpaceWasters);
+    }
+
     private static TreeNode FileNode(string fullPath, long size) => new()
     {
         Name = NameOf(fullPath),

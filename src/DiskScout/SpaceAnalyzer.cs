@@ -67,6 +67,7 @@ public class SpaceAnalyzer
         new BrowserCacheRule(),
         new RecycleBinRule(),
         new TempFilesRule(),
+        new ClaudeCodeDataRule(),
         new DockerRule(),
         new WslRule(),
         new VirtualDiskRule(),
