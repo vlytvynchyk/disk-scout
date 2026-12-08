@@ -2,6 +2,9 @@ namespace DiskScout.Rules;
 
 public class GitRepositoryRule : ISpaceWasterRule
 {
+    /// <summary>Deleting .git loses the history; git gc and git lfs prune reclaim only part of it.</summary>
+    public WasterKind Kind => WasterKind.Info;
+
     private const long LargeGitThreshold = 50 * 1024 * 1024; // 50 MB
 
     public string Category => "Git Repositories";

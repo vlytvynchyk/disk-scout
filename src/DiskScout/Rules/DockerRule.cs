@@ -2,6 +2,9 @@ namespace DiskScout.Rules;
 
 public class DockerRule : ISpaceWasterRule
 {
+    /// <summary>Docker's disk is reclaimed with docker system prune and by compacting the disk image, not by deleting files.</summary>
+    public WasterKind Kind => WasterKind.Info;
+
     // Docker's own data folders only, not every folder named "docker" below AppData
     // (Python packages, VS Code's built-in Docker extension, ...).
     private static readonly string[] DataFolders =

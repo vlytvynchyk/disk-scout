@@ -182,10 +182,35 @@ public class SpaceAnalyzerTests
 
         var waster = Assert.Single(result.SpaceWasters);
         Assert.Equal("docker", waster.RuleId);
-        Assert.Equal(WasterKind.Reclaimable, waster.Kind);
+        Assert.Equal(WasterKind.Info, waster.Kind);
         var suggestion = Assert.Single(result.Suggestions);
         Assert.Equal("docker", suggestion.RuleId);
+        Assert.Equal(WasterKind.Info, suggestion.Kind);
         Assert.True(suggestion.RequiresAdmin);
+    }
+
+    [Theory]
+    [InlineData("git-repositories", WasterKind.Info)]
+    [InlineData("docker", WasterKind.Info)]
+    [InlineData("wsl", WasterKind.Info)]
+    [InlineData("python-virtual-envs", WasterKind.Review)]
+    [InlineData("hibernation-file", WasterKind.Review)]
+    [InlineData("windows-upgrade-leftovers", WasterKind.Review)]
+    [InlineData("recycle-bin", WasterKind.Review)]
+    [InlineData("node-modules", WasterKind.Reclaimable)]
+    [InlineData("nuget-cache", WasterKind.Reclaimable)]
+    [InlineData("temp-files", WasterKind.Reclaimable)]
+    public void DefaultRules_HaveTheirKind(string ruleId, WasterKind kind)
+    {
+        Assert.Equal(kind, Assert.Single(SpaceAnalyzer.DefaultRules, r => r.Id == ruleId).Kind);
+    }
+
+    [Fact]
+    public void DefaultRules_HaveUniqueIds()
+    {
+        var ids = SpaceAnalyzer.DefaultRules.Select(r => r.Id).ToList();
+
+        Assert.Equal(ids.Count, ids.Distinct().Count());
     }
 
     [Theory]

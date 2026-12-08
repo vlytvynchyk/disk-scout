@@ -2,6 +2,9 @@ namespace DiskScout.Rules;
 
 public class WslRule : ISpaceWasterRule
 {
+    /// <summary>A WSL disk holds a whole distro; it is compacted or moved, not deleted.</summary>
+    public WasterKind Kind => WasterKind.Info;
+
     public string Category => "WSL";
 
     // Every WSL 2 distro keeps its disk in an ext4.vhdx, wherever it lives: Store installs

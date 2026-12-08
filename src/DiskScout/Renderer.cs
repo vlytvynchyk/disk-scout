@@ -383,18 +383,41 @@ public class Renderer
         _io.Out.WriteLine(Bold("  Cleanup suggestions:"));
         _io.Out.WriteLine();
 
+        // Adding up sizes only means something per kind: a Docker disk is not space to delete.
+        var byKind = suggestions
+            .GroupBy(s => s.Kind)
+            .OrderBy(g => g.Key)
+            .Select(g => $"{KindTotalLabel(g.Key)}: {FormatSize(g.Sum(s => s.PotentialSavings))}");
+        _io.Out.WriteLine($"    {string.Join("  |  ", byKind)}");
+        _io.Out.WriteLine();
+
         int i = 1;
         foreach (var s in suggestions)
         {
-            var savings = Colorize(FormatSize(s.PotentialSavings), s.PotentialSavings);
-            _io.Out.WriteLine($"    {i}. {s.Action}");
-            _io.Out.WriteLine($"       Potential savings: {savings}");
+            var size = Colorize(FormatSize(s.PotentialSavings), s.PotentialSavings);
+            var label = s.Kind switch
+            {
+                WasterKind.Review => Yellow("(needs review) "),
+                WasterKind.Info => Gray("(for context) "),
+                _ => "",
+            };
+            _io.Out.WriteLine($"    {i}. {label}{s.Action}");
+            _io.Out.WriteLine(s.Kind == WasterKind.Info
+                ? $"       Size: {size}"
+                : $"       Potential savings: {size}");
             if (!string.IsNullOrEmpty(s.Command))
                 _io.Out.WriteLine($"       Command: {Cyan(s.Command)}");
             _io.Out.WriteLine();
             i++;
         }
     }
+
+    private static string KindTotalLabel(WasterKind kind) => kind switch
+    {
+        WasterKind.Reclaimable => "Safe to reclaim",
+        WasterKind.Review => "Needs review",
+        _ => "Shown for context",
+    };
 
     public int PromptDrillDown(TreeNode node)
     {

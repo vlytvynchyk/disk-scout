@@ -2,6 +2,9 @@ namespace DiskScout.Rules;
 
 public class WindowsUpgradeRule : ISpaceWasterRule
 {
+    /// <summary>Removing it ends the option to go back to the previous Windows version.</summary>
+    public WasterKind Kind => WasterKind.Review;
+
     public string Category => "Windows Upgrade Leftovers";
 
     public bool Matches(TreeNode node) =>

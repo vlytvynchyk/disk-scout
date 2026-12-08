@@ -395,4 +395,35 @@ public class RendererTests
         Assert.Equal(10, output.Split('\n').Count(l => l.Contains("dir") && l.TrimEnd().EndsWith("/")));
         Assert.Contains("[5 more items]", output);
     }
+    [Fact]
+    public void RenderSuggestions_TotalsByKindAndLabelsEachKind()
+    {
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
+        List<CleanupSuggestion> suggestions =
+        [
+            new("node_modules", "Delete node_modules", 3L * 1024 * 1024 * 1024, "npx npkill"),
+            new("NuGet Cache", "Clear the NuGet cache", 1L * 1024 * 1024 * 1024, "dotnet nuget locals all --clear"),
+            new("Python Virtual Envs", "Remove unused venvs", 2L * 1024 * 1024 * 1024, "") { Kind = WasterKind.Review },
+            new("Docker", "Prune and compact Docker", 50L * 1024 * 1024 * 1024, "docker system prune") { Kind = WasterKind.Info },
+        ];
+
+        var output = CaptureConsole(() => renderer.RenderSuggestions(suggestions));
+
+        Assert.Contains("Safe to reclaim: 4.00 GB  |  Needs review: 2.00 GB  |  Shown for context: 50.00 GB", output);
+        Assert.Contains("3. (needs review) Remove unused venvs", output);
+        Assert.Contains("4. (for context) Prune and compact Docker", output);
+        Assert.Contains("Size: 50.00 GB", output);
+        Assert.DoesNotContain("Potential savings: 50.00 GB", output);
+    }
+
+    [Fact]
+    public void RenderSuggestions_OnlyReclaimable_ShowsOneTotal()
+    {
+        var renderer = new Renderer(new RenderOptions(NoColor: true), _io);
+
+        var output = CaptureConsole(() => renderer.RenderSuggestions([new("node_modules", "Delete node_modules", 100 * 1024 * 1024, "npx npkill")]));
+
+        Assert.Contains("    Safe to reclaim: 100.0 MB" + Environment.NewLine, output);
+        Assert.DoesNotContain("(needs review)", output);
+    }
 }

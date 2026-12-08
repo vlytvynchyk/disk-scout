@@ -2,6 +2,9 @@ namespace DiskScout.Rules;
 
 public class RecycleBinRule : ISpaceWasterRule
 {
+    /// <summary>Emptying it ends the chance to restore what is in it.</summary>
+    public WasterKind Kind => WasterKind.Review;
+
     public string Category => "Recycle Bin";
 
     public bool Matches(TreeNode node) =>

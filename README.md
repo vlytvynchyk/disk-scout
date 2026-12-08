@@ -142,11 +142,13 @@ $ diskscout --path D:\Projects
 ```
   Cleanup suggestions:
 
+    Safe to reclaim: 24.46 GB  |  Needs review: 8.74 GB  |  Shown for context: 287.3 MB
+
     1. Delete node_modules folders and reinstall when needed
        Potential savings: 12.38 GB
        Command: Run in PowerShell: npx npkill  (interactive node_modules cleaner)
 
-    2. Remove unused virtual environments
+    2. (needs review) Remove unused virtual environments
        Potential savings: 8.74 GB
        Command: Run in PowerShell: Remove-Item -Recurse <path>\.venv
 
@@ -166,8 +168,8 @@ $ diskscout --path D:\Projects
        Potential savings: 412.7 MB
        Command: Run in PowerShell: Get-ChildItem -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse
 
-    7. Run git gc in each repo, use shallow clones, or Git LFS for large files
-       Potential savings: 287.3 MB
+    7. (for context) Run git gc in each repo, use shallow clones, or Git LFS for large files
+       Size: 287.3 MB
        Command: Run in PowerShell (inside repo): git gc --aggressive --prune=now
 ```
 
@@ -180,8 +182,10 @@ $ diskscout --path C:\
 
   Cleanup suggestions:
 
-    1. Remove unused Docker data, then compact Docker's virtual disk (pruning alone does not shrink docker_data.vhdx)
-       Potential savings: 128.93 GB
+    Safe to reclaim: 70.80 GB  |  Needs review: 25.60 GB  |  Shown for context: 128.93 GB
+
+    1. (for context) Remove unused Docker data, then compact Docker's virtual disk (pruning alone does not shrink docker_data.vhdx)
+       Size: 128.93 GB
        Command: Run in PowerShell: docker system prune -a
          Then quit Docker Desktop and, in PowerShell as Administrator:
          wsl --shutdown
@@ -195,7 +199,7 @@ $ diskscout --path C:\
        Potential savings: 45.50 GB
        Command: Run in PowerShell: dotnet nuget locals all --clear
 
-    3. Turn off hibernation if you don't use it (this also turns off Fast Startup)
+    3. (needs review) Turn off hibernation if you don't use it (this also turns off Fast Startup)
        Potential savings: 25.60 GB
        Command: Run in PowerShell as Administrator: powercfg /h off
          To keep Fast Startup with a smaller file instead: powercfg /h /type reduced
@@ -269,7 +273,7 @@ Sizes are in bytes and times in ISO 8601. A field with no value is left out.
 | `suggestions` | One per category of 50 MB or more: `category`, `ruleId`, `kind`, `action`, `potentialSavings`, `command`, `requiresAdmin` |
 | `comparison` | With `--compare`: `beforeStartedAt`, `drive` (`freeBefore`, `freeAfter`, `freeChange`), `totalBefore`, `totalAfter`, `totalChange`, `changes` (`path`, `before`, `after`, `change`, `status`: `changed`, `deleted` or `new`), `categories` (`category`, `ruleId`, `before`, `after`, `change`, `locationsBefore`, `locationsAfter`) |
 
-`kind` says what deleting a location means: `reclaimable` (it downloads or rebuilds on demand), `review` (decide case by case) or `info` (shown for context). In this version every rule is `reclaimable`.
+`kind` says what deleting a location means: `reclaimable` (it downloads or rebuilds on demand), `review` (it frees space but loses something: decide case by case) or `info` (shown for context: deleting it is not how to get the space back). Add up sizes per kind only. [Space Wasters Detected](#space-wasters-detected) gives each rule's kind.
 
 ## Interactive Mode
 
@@ -280,28 +284,30 @@ After scanning, use the interactive drill-down to explore directories:
 
 ## Space Wasters Detected
 
-| Category | Id | What it finds |
-|---|---|---|
-| node_modules | `node-modules` | Node.js dependency folders |
-| .NET Build Output | `dotnet-build-output` | `bin/` and `obj/` next to .csproj files |
-| Git Repositories | `git-repositories` | Large `.git` directories (>50MB) |
-| NuGet Cache | `nuget-cache` | `~/.nuget/packages` and the NuGet HTTP cache (`v3-cache`) |
-| npm Cache, pnpm Store, Yarn Cache | `npm-cache`, `pnpm-store`, `yarn-cache` | JavaScript package caches |
-| pip Cache, uv Cache | `pip-cache`, `uv-cache` | Python package caches |
-| Gradle Cache, Maven Repository | `gradle-cache`, `maven-repository` | `~/.gradle/caches`, `~/.m2/repository` |
-| Go Cache, Cargo Cache | `go-cache`, `cargo-cache` | Go module and build caches, Cargo registry |
-| Cypress Cache, Playwright Browsers | `cypress-cache`, `playwright-browsers` | Downloaded test-runner binaries and browsers |
-| Python Cache | `python-cache` | `__pycache__` directories |
-| Python Virtual Envs | `python-virtual-envs` | `.venv` and `venv` folders |
-| Rust Build Output | `rust-build-output` | `target/` next to `Cargo.toml` |
-| Browser/App Cache | `browser-app-cache` | Chrome, Edge, Firefox caches |
-| Recycle Bin | `recycle-bin` | `$Recycle.Bin` |
-| Temp Files | `temp-files` | Windows temp directories |
-| Docker | `docker` | Docker data directories, including Docker Desktop's `docker_data.vhdx` (the suggestion explains how to compact it) |
-| WSL | `wsl` | WSL virtual disks (`ext4.vhdx`), wherever the distro is installed |
-| Hibernation File | `hibernation-file` | `hiberfil.sys` (suggests `powercfg /h off`) |
-| Windows Upgrade Leftovers | `windows-upgrade-leftovers` | `Windows.old`, `$Windows.~BT`, `$Windows.~WS` |
-| Crash Dumps | `crash-dumps` | `MEMORY.DMP`, minidumps, crash dumps and error reports |
+| Category | Id | Kind | What it finds |
+|---|---|---|---|
+| node_modules | `node-modules` | reclaimable | Node.js dependency folders |
+| .NET Build Output | `dotnet-build-output` | reclaimable | `bin/` and `obj/` next to .csproj files |
+| Git Repositories | `git-repositories` | info | Large `.git` directories (>50MB) |
+| NuGet Cache | `nuget-cache` | reclaimable | `~/.nuget/packages` and the NuGet HTTP cache (`v3-cache`) |
+| npm Cache, pnpm Store, Yarn Cache | `npm-cache`, `pnpm-store`, `yarn-cache` | reclaimable | JavaScript package caches |
+| pip Cache, uv Cache | `pip-cache`, `uv-cache` | reclaimable | Python package caches |
+| Gradle Cache, Maven Repository | `gradle-cache`, `maven-repository` | reclaimable | `~/.gradle/caches`, `~/.m2/repository` |
+| Go Cache, Cargo Cache | `go-cache`, `cargo-cache` | reclaimable | Go module and build caches, Cargo registry |
+| Cypress Cache, Playwright Browsers | `cypress-cache`, `playwright-browsers` | reclaimable | Downloaded test-runner binaries and browsers |
+| Python Cache | `python-cache` | reclaimable | `__pycache__` directories |
+| Python Virtual Envs | `python-virtual-envs` | review | `.venv` and `venv` folders |
+| Rust Build Output | `rust-build-output` | reclaimable | `target/` next to `Cargo.toml` |
+| Browser/App Cache | `browser-app-cache` | reclaimable | Chrome, Edge, Firefox caches |
+| Recycle Bin | `recycle-bin` | review | `$Recycle.Bin` |
+| Temp Files | `temp-files` | reclaimable | Windows temp directories |
+| Docker | `docker` | info | Docker data directories, including Docker Desktop's `docker_data.vhdx` (the suggestion explains how to compact it) |
+| WSL | `wsl` | info | WSL virtual disks (`ext4.vhdx`), wherever the distro is installed |
+| Hibernation File | `hibernation-file` | review | `hiberfil.sys` (suggests `powercfg /h off`) |
+| Windows Upgrade Leftovers | `windows-upgrade-leftovers` | review | `Windows.old`, `$Windows.~BT`, `$Windows.~WS` |
+| Crash Dumps | `crash-dumps` | reclaimable | `MEMORY.DMP`, minidumps, crash dumps and error reports |
+
+The text report adds up the cleanup suggestions per kind: safe to reclaim, needs review, and shown for context.
 
 Each folder is counted once: when one match contains another (a `__pycache__` inside a `.venv`, nested `node_modules`), only the outer one is reported.
 

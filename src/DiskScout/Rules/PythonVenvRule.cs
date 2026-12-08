@@ -2,6 +2,9 @@ namespace DiskScout.Rules;
 
 public class PythonVenvRule : ISpaceWasterRule
 {
+    /// <summary>A venv can be rebuilt, but only from its project's requirements, and some are in use.</summary>
+    public WasterKind Kind => WasterKind.Review;
+
     public string Category => "Python Virtual Envs";
 
     public bool Matches(TreeNode node) =>

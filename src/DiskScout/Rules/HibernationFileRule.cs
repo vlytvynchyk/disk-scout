@@ -2,6 +2,9 @@ namespace DiskScout.Rules;
 
 public class HibernationFileRule : ISpaceWasterRule
 {
+    /// <summary>Removing it turns off hibernation and Fast Startup.</summary>
+    public WasterKind Kind => WasterKind.Review;
+
     public string Category => "Hibernation File";
 
     public RuleTarget Target => RuleTarget.File;
