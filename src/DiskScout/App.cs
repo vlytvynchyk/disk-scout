@@ -57,13 +57,10 @@ public static class App
                 scanPaths.AddRange(Scanner.GetFixedDrives());
         }
 
-        HashSet<string>? excludeNames = null;
-        if (!string.IsNullOrEmpty(options.Exclude))
-        {
-            excludeNames = new HashSet<string>(
-                options.Exclude.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-                StringComparer.OrdinalIgnoreCase);
-        }
+        var exclude = string.IsNullOrEmpty(options.Exclude)
+            ? null
+            : options.Exclude.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var settings = new ScanSettings(options.Depth, exclude, options.TopFiles);
 
         // The drill-down needs a person at a terminal: with stdin or stdout redirected (a script,
         // an agent, a pipe) it would only print a prompt that nobody answers.
@@ -77,10 +74,8 @@ public static class App
             io.Out.WriteLine();
             io.Out.WriteLine($"  Scanning {scanPath} ...");
 
-            var scanner = new Scanner(new ScanOptions(options.Depth, ExcludeNames: excludeNames));
             var lastUpdate = DateTime.UtcNow;
-
-            scanner.Progress += (count, currentDir) =>
+            void OnProgress(long count, string currentDir)
             {
                 var now = DateTime.UtcNow;
                 if ((now - lastUpdate).TotalMilliseconds > 100)
@@ -88,31 +83,20 @@ public static class App
                     lastUpdate = now;
                     renderer.RenderProgress(count, currentDir);
                 }
-            };
+            }
 
-            cancellation.Scanning = true;
-            var root = await scanner.ScanAsync(scanPath, cancellation.Token);
-            cancellation.Scanning = false;
-            var cancelled = cancellation.IsCancellationRequested;
+            var report = await ScanRunner.RunAsync(scanPath, settings, cancellation.Token,
+                OnProgress, scanning => cancellation.Scanning = scanning);
+            var root = report.Root;
+            var result = report.Analysis;
+            var cancelled = !report.Complete;
 
             renderer.ClearProgress();
-            io.Out.WriteLine($"  Scanned {Renderer.Count(scanner.DirectoriesScanned, "directory", "directories")}.");
+            io.Out.WriteLine($"  Scanned {Renderer.Count(report.DirectoriesScanned, "directory", "directories")}.");
             if (cancelled)
                 io.Out.WriteLine("  Scan cancelled - showing partial results.");
 
-            var analyzer = new SpaceAnalyzer(options.TopFiles);
-            var result = analyzer.Analyze(root);
-
-            var coverage = Coverage.Compute(
-                root.TotalSize,
-                scanner.UnreadableFolders,
-                DriveSnapshot.TryCapture(scanPath),
-                // With --exclude the gap would mostly be the excluded folders: don't claim it.
-                isDriveRoot: Coverage.IsDriveRoot(scanPath) && excludeNames == null,
-                elevated: Environment.IsPrivilegedProcess,
-                cloudOnlyBytes: root.CloudOnlySize);
-
-            renderer.RenderHeader(scanPath, root, coverage);
+            renderer.RenderHeader(scanPath, root, report.Coverage);
             renderer.RenderTree(root);
 
             if (result.FileTypeDistribution.Count > 0)
