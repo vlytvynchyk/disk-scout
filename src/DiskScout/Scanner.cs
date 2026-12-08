@@ -139,6 +139,7 @@ public class Scanner
                     }
                     else if (entry is FileInfo file)
                     {
+                        node.AddMarkers(FolderMarkerNames.FromFileName(file.Name));
                         AddFile(node, file, keepLargeFileNode: true);
                     }
                 }
@@ -204,6 +205,9 @@ public class Scanner
                         }
                         else if (entry is FileInfo file)
                         {
+                            // Markers deeper down belong to folders that get no node.
+                            if (isOwnFolder)
+                                node.AddMarkers(FolderMarkerNames.FromFileName(file.Name));
                             AddFile(node, file, keepLargeFileNode: false);
                         }
                     }

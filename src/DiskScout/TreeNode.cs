@@ -83,12 +83,32 @@ public class TreeNode
         }
     }
 
+    /// <summary>Bits of <see cref="Markers"/>; updated by the parallel scan.</summary>
+    public int MarkersBacking;
+
+    /// <summary>Marker files directly in this folder (pyvenv.cfg, Cargo.toml, a .csproj, ...).</summary>
+    public FolderMarkers Markers
+    {
+        get => (FolderMarkers)Volatile.Read(ref MarkersBacking);
+        set => Volatile.Write(ref MarkersBacking, (int)value);
+    }
+
+    public void AddMarkers(FolderMarkers markers)
+    {
+        if (markers != FolderMarkers.None)
+            Interlocked.Or(ref MarkersBacking, (int)markers);
+    }
+
+    /// <summary>The folder this node is in; null for the scanned folder. Set by <see cref="ComputeTotals"/>.</summary>
+    public TreeNode? Parent { get; set; }
+
     public Dictionary<string, long> FilesByExtension { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public void ComputeTotals()
     {
         foreach (var child in Children)
         {
+            child.Parent = this;
             if (child.IsDirectory && !child.IsSymlink)
                 child.ComputeTotals();
             else if (!child.IsDirectory)

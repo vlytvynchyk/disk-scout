@@ -287,7 +287,7 @@ After scanning, use the interactive drill-down to explore directories:
 | Category | Id | Kind | What it finds |
 |---|---|---|---|
 | node_modules | `node-modules` | reclaimable | Node.js dependency folders |
-| .NET Build Output | `dotnet-build-output` | reclaimable | `bin/` and `obj/` next to .csproj files |
+| .NET Build Output | `dotnet-build-output` | reclaimable | `bin/` and `obj/` next to a `.csproj`, `.fsproj` or `.vbproj` file |
 | Git Repositories | `git-repositories` | info | Large `.git` directories (>50MB) |
 | NuGet Cache | `nuget-cache` | reclaimable | `~/.nuget/packages` and the NuGet HTTP cache (`v3-cache`) |
 | npm Cache, pnpm Store, Yarn Cache | `npm-cache`, `pnpm-store`, `yarn-cache` | reclaimable | JavaScript package caches |
