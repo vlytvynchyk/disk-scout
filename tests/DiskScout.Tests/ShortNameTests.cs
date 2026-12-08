@@ -4,20 +4,18 @@ using DiskScout.Mcp;
 
 namespace DiskScout.Tests;
 
-public class PathNamesTests : IDisposable
+/// <summary>
+/// Windows can name a folder by its 8.3 short name (C:\Users\JOHNDO~1, which %TEMP% often holds),
+/// while a folder listing gives long names. Path.GetFullPath expands short names, so a scan and the
+/// MCP tools spell every path the long way.
+/// </summary>
+public class ShortNameTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "diskscout long folder name " + Guid.NewGuid().ToString("N")[..8]);
 
     public void Dispose()
     {
         try { Directory.Delete(_dir, true); } catch { }
-    }
-
-    [Fact]
-    public void LongForm_LeavesOrdinaryPathsAlone()
-    {
-        Assert.Equal("C:/work/app", PathNames.LongForm("C:/work/app"));
-        Assert.Equal("/home/u/x~y", PathNames.LongForm("/home/u/x~y"));
     }
 
     [Fact]
@@ -28,20 +26,31 @@ public class PathNamesTests : IDisposable
         var shortPath = ShortName(_dir);
         if (shortPath == null || !shortPath.Contains('~'))
             return; // no 8.3 names here (Linux, macOS, a Dev Drive, or turned off)
-
-        var longPath = PathNames.LongForm(Path.GetFullPath(_dir));
-        Assert.Equal(longPath, PathNames.LongForm(shortPath));
+        var longPath = Path.GetFullPath(_dir);
 
         var report = await ScanRunner.RunAsync(shortPath, new ScanSettings());
+
         Assert.Equal(longPath, report.Path);
         Assert.Equal(longPath, report.Root.FullPath);
         Assert.StartsWith(longPath + Path.DirectorySeparatorChar, Assert.Single(report.Root.Children).FullPath);
+    }
 
-        // The MCP tools find a path by either name.
+    [Fact]
+    public async Task Tools_FindAPathByItsShortName()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "sub"));
+        File.WriteAllBytes(Path.Combine(_dir, "sub", "data.bin"), new byte[1000]);
+        var shortPath = ShortName(_dir);
+        if (shortPath == null || !shortPath.Contains('~'))
+            return;
         var store = new ScanStore();
-        store.Add(report);
         var tools = new DiskScoutTools(store);
+
+        var status = await tools.Scan(shortPath);
+
+        Assert.Equal("complete", status.Status);
         Assert.Equal(1000, tools.Children(Path.Combine(shortPath, "sub")).Size);
+        Assert.Equal(1000, tools.Explain(Path.Combine(shortPath, "sub")).Size);
     }
 
     private static string? ShortName(string path)

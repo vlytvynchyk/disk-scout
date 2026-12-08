@@ -343,10 +343,12 @@ public sealed class DiskScoutTools(
             ? $"Scan {running.Id} of {running.Path} is still running ({running.DirectoriesScanned} folders so far): call scan_status until it is complete."
             : $"No finished scan holds '{path}': call scan with it (or a folder above it) first.";
 
+    // GetFullPath spells a path the way the scanner does: on Windows it expands 8.3 short names
+    // (C:\Users\JOHNDO~1), which a tree lookup would otherwise miss.
     private static string Absolute(string path) =>
-        Path.IsPathFullyQualified(path) || path.StartsWith('/')
-            ? PathNames.LongForm(path) // the scan's spelling, for a path given by its 8.3 short name
-            : throw new McpException($"Use an absolute path (got '{path}').");
+        Path.IsPathFullyQualified(path) ? Path.GetFullPath(path)
+        : path.StartsWith('/') ? path
+        : throw new McpException($"Use an absolute path (got '{path}').");
 
     private static string Kind(WasterKind kind) => kind switch
     {

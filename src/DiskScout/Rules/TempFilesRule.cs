@@ -30,10 +30,10 @@ public class TempFilesRule : ISpaceWasterRule
     }
 
     /// <summary>
-    /// Read once: Path.GetTempPath() can take half a millisecond, and every folder of a scan is
-    /// checked. Long names, like the scanner's paths (%TEMP% often holds an 8.3 short name).
+    /// Read once, since every folder of a scan is checked: Path.GetTempPath() expands the 8.3 short
+    /// names %TEMP% often holds, which can take half a millisecond.
     /// </summary>
-    private static readonly Lazy<string> ProcessTemp = new(() => PathNames.LongForm(Path.GetTempPath()).TrimEnd('/', '\\'));
+    private static readonly Lazy<string> ProcessTemp = new(() => Path.GetTempPath().TrimEnd('/', '\\'));
 
     public bool IsCarvedOut(TreeNode child) =>
         KeptFolders.Contains(child.Name, StringComparer.OrdinalIgnoreCase);

@@ -672,7 +672,7 @@ public class SpaceAnalyzerTests
     [Fact]
     public void Analyze_ProcessTempFolder_IsTempFiles()
     {
-        var temp = PathNames.LongForm(Path.GetTempPath()).TrimEnd('/', '\\');
+        var temp = Path.GetTempPath().TrimEnd('/', '\\');
 
         Assert.Equal("Temp Files", Assert.Single(AnalyzeTree(DirNode("/r", SizedDir(temp, 1 * GB))).SpaceWasters).Category);
     }
